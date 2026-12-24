@@ -7,17 +7,20 @@ enum class TapAction(val label: String) { EXPAND("Expand"), OPEN_APP("Open app")
 data class IslandSettings(
     val enabled: Boolean = true,
 
-    // Position and size, in dp, relative to the detected camera cutout.
-    val offsetX: Int = 0,
-    val offsetY: Int = 0,
+    /** The user has been through setup on this phone. */
+    val setupDone: Boolean = false,
+    /** Set by hand; null follows the cutout the phone reports. */
+    val camera: CameraSpot? = null,
+    // Added to the island's own size, in dp.
     val extraWidth: Int = 0,
     val extraHeight: Int = 0,
 
-    val style: IslandStyle = IslandStyle.TINTED,
-    val showWhenIdle: Boolean = true,
+    val style: IslandStyle = IslandStyle.BLACK,
     val lively: Boolean = true,
 
     val tapAction: TapAction = TapAction.EXPAND,
+    /** Touching the camera opens the quick panel while nothing is showing. */
+    val panelFromCamera: Boolean = true,
     val haptics: Boolean = true,
     val popupSeconds: Int = 5,
     val urgentOnly: Boolean = true,
@@ -29,6 +32,8 @@ data class IslandSettings(
 
     val media: Boolean = true,
     val messages: Boolean = true,
+    /** Messages arrive with their text showing; otherwise as small as everything else. */
+    val messagePreview: Boolean = false,
     val calls: Boolean = true,
     val liveUpdates: Boolean = true,
     val battery: Boolean = true,
@@ -38,6 +43,8 @@ data class IslandSettings(
 
     /** Packages whose notifications never reach the island. */
     val mutedApps: Set<String> = emptySet(),
+    /** The island stays away while one of these packages is open. */
+    val hiddenInApps: Set<String> = emptySet(),
     /** Packages offered in the quick panel, in order. */
     val shortcuts: List<String> = emptyList(),
 ) {

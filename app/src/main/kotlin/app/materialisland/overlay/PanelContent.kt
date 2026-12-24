@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,45 +61,29 @@ fun PanelContent() {
     val torchOn = state.live.any { it is Torch }
     val torch = remember { TorchControl(context) }
     val width = openWidth()
-    val colors = LocalIslandColors.current
 
     Column(Modifier.width(width)) {
         CameraRow(width, lead = { Caption("Quick panel") }, trail = {})
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.padding(OpenPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             VolumeSlider(context)
             if (remember { Settings.System.canWrite(context) }) BrightnessSlider(context)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (torch.available) {
-                    MorphButton(
-                        { torch.set(!torchOn) },
-                        if (torchOn) "Turn flashlight off" else "Turn flashlight on",
-                        Modifier.weight(1f),
-                        container = if (torchOn) colors.accent else colors.raised,
-                        contentColor = if (torchOn) colors.onAccent else colors.content,
-                        restCorner = if (torchOn) 16.dp else 26.dp,
-                    ) { Icon(Icons.Rounded.FlashlightOn, null) }
+                    Tile(Icons.Rounded.FlashlightOn, "Light", on = torchOn) { torch.set(!torchOn) }
                 }
-                MorphButton(
-                    { context.globalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) },
-                    "Take screenshot",
-                    Modifier.weight(1f),
-                ) { Icon(Icons.Rounded.Screenshot, null) }
-                MorphButton(
-                    { context.globalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) },
-                    "Lock screen",
-                    Modifier.weight(1f),
-                ) { Icon(Icons.Rounded.Lock, null) }
-                MorphButton(
-                    {
-                        Island.collapse()
-                        context.openApp(context.packageName)
-                    },
-                    "Island settings",
-                    Modifier.weight(1f),
-                ) { Icon(Icons.Rounded.Tune, null) }
+                Tile(Icons.Rounded.Screenshot, "Screenshot") {
+                    context.globalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                }
+                Tile(Icons.Rounded.Lock, "Lock") {
+                    context.globalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                }
+                Tile(Icons.Rounded.Tune, "Settings") {
+                    Island.collapse()
+                    context.openApp(context.packageName)
+                }
             }
             if (settings.shortcuts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -105,6 +91,26 @@ fun PanelContent() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.Tile(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalIslandColors.current
+    Column(
+        Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MorphButton(
+            onClick,
+            label,
+            Modifier.fillMaxWidth(),
+            container = if (on) colors.accent else colors.raised,
+            contentColor = if (on) colors.onAccent else colors.content,
+            restCorner = if (on) 16.dp else 28.dp,
+        ) { Icon(icon, null) }
+        Caption(label)
     }
 }
 

@@ -24,9 +24,9 @@ class IslandStateTest {
     private fun IslandState.on(change: IslandState.Device.() -> IslandState.Device) = copy(device = device.change())
 
     @Test
-    fun `idle pill can be turned off`() {
+    fun `nothing going on leaves only the camera gestures, if they are on`() {
         assertEquals(Presentation.Idle, IslandState().shown())
-        assertEquals(Presentation.Hidden, IslandState().shown(settings.copy(showWhenIdle = false)))
+        assertEquals(Presentation.Hidden, IslandState().shown(settings.copy(panelFromCamera = false)))
     }
 
     @Test
@@ -117,8 +117,32 @@ class IslandStateTest {
     @Test
     fun `message peeks over live items then gives way`() {
         val state = stateOf(timer).withFlash(message)
-        assertEquals(Presentation.Peek(message), state.shown())
+        assertEquals(Presentation.Compact(message, null), state.shown())
+        assertEquals(Presentation.Peek(message), state.shown(settings.copy(messagePreview = true)))
         assertEquals(Presentation.Compact(timer, null), state.withoutFlash().shown())
+    }
+
+    @Test
+    fun `island stays away inside chosen apps, except for a ringing call`() {
+        val game = settings.copy(hiddenInApps = setOf("game"))
+        val inGame = stateOf(timer).on { copy(foregroundPkg = "game") }
+        assertEquals(Presentation.Hidden, inGame.shown(game))
+        assertEquals(Presentation.Hidden, inGame.withFlash(message).shown(game))
+        assertEquals(Presentation.Hidden, IslandState().on { copy(foregroundPkg = "game") }.shown(game))
+        assertEquals(Presentation.Expanded(ringing), inGame.withLive(ringing).shown(game))
+        assertEquals(Presentation.Compact(timer, null), inGame.on { copy(foregroundPkg = "other") }.shown(game))
+        // The game is still the last app that was open, but it is not what is on the screen.
+        assertEquals(Presentation.Compact(timer, null), inGame.on { copy(locked = true) }.shown(game))
+    }
+
+    @Test
+    fun `timer remembers its full length through updates`() {
+        fun left(ms: Long) = timer.copy(chronometer = Chronometer(baseMs = 0, countsDown = true, totalMs = ms))
+        fun IslandState.total() = (live.single() as Notice).chronometer?.totalMs
+        val state = stateOf(left(60_000)).withLive(left(20_000))
+        assertEquals(60_000L, state.total())
+        assertEquals(120_000L, state.withLive(left(120_000)).total())
+        assertEquals(5_000L, state.withoutLive("timer").withLive(left(5_000)).total())
     }
 
     @Test
@@ -162,10 +186,10 @@ class IslandStateTest {
     @Test
     fun `lock screen hides private content and its actions`() {
         val private = message.copy(onLockScreen = LockScreen.REDACT, actions = listOf(NoticeAction("Reply", null)))
-        val shown = IslandState().withFlash(private).on { copy(locked = true) }.shown() as Presentation.Peek
-        assertEquals("Unlock to view", shown.notice.text)
-        assertEquals("message", shown.notice.title)
-        assertTrue(shown.notice.actions.isEmpty())
+        val shown = IslandState().withFlash(private).on { copy(locked = true) }.shown() as Presentation.Compact
+        assertEquals("Unlock to view", (shown.item as Notice).text)
+        assertEquals("message", shown.item.title)
+        assertTrue(shown.item.actions.isEmpty())
 
         val live = stateOf(timer.copy(onLockScreen = LockScreen.REDACT)).on { copy(locked = true) }.shown() as Presentation.Compact
         assertEquals("Unlock to view", (live.item as Notice).text)
@@ -175,7 +199,7 @@ class IslandStateTest {
     fun `notifications hidden from the lock screen do not appear on it at all`() {
         val secret = message.copy(onLockScreen = LockScreen.HIDE)
         assertEquals(Presentation.Idle, IslandState().withFlash(secret).on { copy(locked = true) }.shown())
-        assertEquals(Presentation.Peek(secret), IslandState().withFlash(secret).shown())
+        assertEquals(Presentation.Compact(secret, null), IslandState().withFlash(secret).shown())
         val live = stateOf(timer.copy(onLockScreen = LockScreen.HIDE))
         assertEquals(Presentation.Idle, live.on { copy(locked = true) }.shown())
     }
@@ -185,8 +209,8 @@ class IslandStateTest {
         val open = NoticeAction("Snooze", null)
         val guarded = NoticeAction("Unlock door", null, needsUnlock = true)
         val shown = IslandState().withFlash(message.copy(actions = listOf(open, guarded)))
-            .on { copy(locked = true) }.shown() as Presentation.Peek
-        assertEquals(listOf(open), shown.notice.actions)
+            .on { copy(locked = true) }.shown() as Presentation.Compact
+        assertEquals(listOf(open), (shown.item as Notice).actions)
     }
 
     @Test

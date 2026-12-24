@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A split island: a pill with a camera hole, and its bubble. -->
+<!-- The sun behind the island, and the camera lens in it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M36,45 H55 A9,9 0 0 1 55,63 H36 A9,9 0 0 1 36,45 Z M45.5,49.5 A4.5,4.5 0 0 0 45.5,58.5 A4.5,4.5 0 0 0 45.5,49.5 Z" />
+        android:fillColor="#FFFFB087"
+        android:pathData="M39.2,42A15,15 0 0 1 68.8,42Z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M67,54 a7,7 0 1 1 14,0 a7,7 0 1 1 -14,0" />
+        android:pathData="M37,45H71A9,9 0 0 1 71,63H37A9,9 0 0 1 37,45Z" />
+    <path
+        android:fillColor="#FF3B1486"
+        android:pathData="M69.5,50A4,4 0 0 0 69.5,58A4,4 0 0 0 69.5,50Z" />
 </vector>

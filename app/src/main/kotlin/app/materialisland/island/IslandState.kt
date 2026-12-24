@@ -21,6 +21,8 @@ data class IslandState(
         val landscape: Boolean = false,
         val fullscreen: Boolean = false,
         val foregroundPkg: String? = null,
+        /** The user is lining the island up with the camera, and must see what is under it. */
+        val placing: Boolean = false,
     )
 }
 
@@ -28,7 +30,7 @@ data class IslandState(
 sealed interface Presentation {
     data object Hidden : Presentation
 
-    /** Nothing going on: just a pill around the camera. */
+    /** Nothing going on, so nothing is drawn. The camera still takes gestures. */
     data object Idle : Presentation
 
     data class Compact(val item: IslandItem, val second: LiveItem?) : Presentation
@@ -60,13 +62,14 @@ private fun List<LiveItem>.byImportance() = asReversed().sortedByDescending { it
 
 fun present(state: IslandState, settings: IslandSettings): Presentation {
     val device = state.device
-    if (!settings.enabled || !device.screenOn) return Presentation.Hidden
+    if (!settings.enabled || !device.screenOn || device.placing) return Presentation.Hidden
     if (device.locked && !settings.showOnLockScreen) return Presentation.Hidden
 
     val live = visibleLive(state, settings)
     val ringing = live.firstOrNull()?.let { it is Notice && it.incomingCall } == true
     val outOfTheWay = (device.landscape && settings.hideInLandscape) ||
-        (device.fullscreen && settings.hideInFullscreen && !device.locked)
+        (device.fullscreen && settings.hideInFullscreen && !device.locked) ||
+        (device.foregroundPkg in settings.hiddenInApps && !device.locked)
     if (outOfTheWay && !ringing) return Presentation.Hidden
 
     if (state.open == IslandState.Open.PANEL && !device.locked) return Presentation.Panel
@@ -76,12 +79,16 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
     val flash = state.flash?.takeIf { settings.allows(it) }
         ?.let { if (device.locked && it is Notice) it.whileLocked() else it }
     if (flash is Notice) {
-        return if (state.open == IslandState.Open.ITEM) Presentation.Expanded(flash) else Presentation.Peek(flash)
+        return when {
+            state.open == IslandState.Open.ITEM -> Presentation.Expanded(flash)
+            settings.messagePreview -> Presentation.Peek(flash)
+            else -> Presentation.Compact(flash, null)
+        }
     }
     if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
     if (flash != null) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
-    return if (settings.showWhenIdle) Presentation.Idle else Presentation.Hidden
+    return if (settings.panelFromCamera) Presentation.Idle else Presentation.Hidden
 }
 
 // Transitions. Each returns the next state and has no side effects.
@@ -89,8 +96,9 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
 /** [mayOpen] is false for items the user has turned off, which must not open anything by ringing. */
 fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
     val index = live.indexOfFirst { it.key == item.key }
-    val wasRinging = (live.getOrNull(index) as? Notice)?.incomingCall == true
-    val updated = if (index >= 0) live.toMutableList().also { it[index] = item } else live + item
+    val previous = live.getOrNull(index)
+    val wasRinging = (previous as? Notice)?.incomingCall == true
+    val updated = if (previous != null) live.toMutableList().also { it[index] = item.continuing(previous) } else live + item
     val next = copy(live = updated)
     val startsRinging = item is Notice && item.incomingCall && !wasRinging && mayOpen
     return if (startsRinging) {
@@ -106,6 +114,13 @@ fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
     } else {
         next
     }
+}
+
+/** Keeps the full length of a timer, which later updates no longer know. */
+private fun LiveItem.continuing(previous: LiveItem): LiveItem {
+    val now = (this as? Notice)?.chronometer ?: return this
+    val before = (previous as? Notice)?.chronometer ?: return this
+    return copy(chronometer = now.copy(totalMs = maxOf(now.totalMs, before.totalMs)))
 }
 
 fun IslandState.withoutLive(key: String): IslandState {

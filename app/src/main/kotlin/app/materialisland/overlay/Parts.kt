@@ -108,7 +108,7 @@ fun MorphButton(
     container: Color = LocalIslandColors.current.raised,
     contentColor: Color = LocalIslandColors.current.content,
     enabled: Boolean = true,
-    restCorner: Dp = 26.dp,
+    restCorner: Dp = 28.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -117,7 +117,7 @@ fun MorphButton(
     val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
     Box(
         modifier
-            .height(52.dp)
+            .height(56.dp)
             .clip(shape)
             .background(container)
             .clickable(interactions, ripple(color = contentColor), enabled, role = Role.Button, onClick = onClick)
@@ -145,8 +145,8 @@ fun FatSlider(
     Box(
         modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(56.dp)
+            .clip(RoundedCornerShape(20.dp))
             .background(colors.raised)
             .semantics {
                 contentDescription = label
@@ -163,10 +163,10 @@ fun FatSlider(
     ) {
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
             // Never shorter than the icon it carries.
-            val width = 48.dp.toPx() + (size.width - 48.dp.toPx()) * shown
-            drawRoundRect(colors.accent, size = Size(width, size.height), cornerRadius = CornerRadius(18.dp.toPx()))
+            val width = 56.dp.toPx() + (size.width - 56.dp.toPx()) * shown
+            drawRoundRect(colors.accent, size = Size(width, size.height), cornerRadius = CornerRadius(20.dp.toPx()))
         }
-        Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 13.dp).size(22.dp), colors.onAccent)
+        Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 16.dp).size(24.dp), colors.onAccent)
     }
 }
 
@@ -186,6 +186,26 @@ fun chronometerText(c: Chronometer): String {
     // A count down reaches zero at zero, not a second early.
     val seconds = if (c.countsDown) -Math.floorDiv(-ms, 1000L) else Math.floorDiv(ms, 1000L)
     return formatSeconds(seconds)
+}
+
+/**
+ * How much of a ring a running count fills: what is left of a count down, or the seconds of the
+ * current minute, like a clock's hand, for a count that has no end.
+ */
+@Composable
+fun chronometerFraction(c: Chronometer): Float {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(c) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(200)
+        }
+    }
+    return if (c.countsDown) {
+        if (c.totalMs > 0) ((c.baseMs - now).toFloat() / c.totalMs).coerceIn(0f, 1f) else 0f
+    } else {
+        Math.floorMod(now - c.baseMs, 60_000L) / 60_000f
+    }
 }
 
 fun formatSeconds(total: Long): String {

@@ -56,6 +56,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         private val key = "media:${controller.packageName}:${controller.sessionToken.hashCode()}"
         private val appName = context.appLabel(controller.packageName)
+        private val appIcon =
+            context.appIcon(controller.packageName, (32 * context.resources.displayMetrics.density).toInt())
         private var title = ""
         private var artist = ""
         private var art: android.graphics.Bitmap? = null
@@ -118,6 +120,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
                     title = title,
                     artist = artist,
                     art = art,
+                    appIcon = appIcon,
                     accent = accent,
                     playing = playing,
                     positionMs = state.position.coerceAtLeast(0),

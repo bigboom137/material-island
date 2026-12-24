@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +26,12 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
@@ -50,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -87,17 +91,25 @@ fun openWidth(max: Dp = 420.dp): Dp {
     return with(LocalDensity.current) { minOf((g.windowWidth - 2 * g.margin).toDp(), max) }
 }
 
+/** Space around the content of an open island, enough to clear its round corners. */
+val OpenPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 22.dp)
+
+/** Colour rising from the bottom edge. The top stays plain, so the camera blends in. */
+private fun Modifier.glow(color: Color) = background(
+    Brush.verticalGradient(0.3f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.24f)),
+)
+
 @Composable
 fun PeekContent(notice: Notice) {
-    val width = openWidth(380.dp)
+    val width = openWidth()
     Column(Modifier.width(width)) {
         CameraRow(width, lead = { AppName(notice) }, trail = { Caption("now") })
         Row(
-            Modifier.padding(start = 16.dp, end = 20.dp, top = 2.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(start = 22.dp, end = 26.dp, top = 6.dp, bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NoticePicture(notice, 44.dp)
+            NoticePicture(notice, 48.dp)
             TitleAndText(notice.title, notice.text, textLines = 2, modifier = Modifier.weight(1f))
         }
     }
@@ -118,26 +130,26 @@ private fun ExpandedMedia(media: Media) {
     val accent = media.accentOr(colors.accent)
     val onAccent = if (accent.luminance() > 0.4f) Color(0xFF16161A) else Color.White
     val width = openWidth()
-    Column(Modifier.width(width)) {
+    Column(Modifier.width(width).glow(accent)) {
         CameraRow(
             width,
             lead = { Caption(media.appName) },
             trail = { Waveform(media.playing, accent, Modifier.size(20.dp, 16.dp)) },
         )
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(OpenPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (media.art != null) {
-                    Picture(media.art, 64.dp, RoundedCornerShape(18.dp))
+                    Picture(media.art, 72.dp, RoundedCornerShape(20.dp))
                 } else {
-                    Badge(64.dp, colors.raised) { Icon(Icons.Rounded.MusicNote, null, tint = accent) }
+                    Badge(72.dp, colors.raised) { Icon(Icons.Rounded.MusicNote, null, tint = accent) }
                 }
-                TitleAndText(media.title, media.artist, textLines = 1, modifier = Modifier.weight(1f))
+                TitleAndText(media.title, media.artist, textLines = 1, modifier = Modifier.weight(1f), large = true)
             }
             // Time runs left to right in every language's media controls.
             if (media.durationMs > 0) {
@@ -153,7 +165,7 @@ private fun ExpandedMedia(media: Media) {
                     Modifier.weight(1.5f),
                     container = accent,
                     contentColor = onAccent,
-                    restCorner = if (media.playing) 18.dp else 26.dp,
+                    restCorner = if (media.playing) 18.dp else 28.dp,
                 ) {
                     Icon(if (media.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(30.dp))
                 }
@@ -232,17 +244,23 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
         onDispose { onTyping(false) }
     }
 
-    Column(Modifier.width(width)) {
+    val glow = when (notice.kind) {
+        NoticeKind.CALL -> Green
+        NoticeKind.TIMER -> Amber
+        NoticeKind.MESSAGE -> Color.Transparent
+        else -> notice.accentOr(colors.accent)
+    }
+    Column(Modifier.width(width).then(if (glow == Color.Transparent) Modifier else Modifier.glow(glow))) {
         CameraRow(width, lead = { AppName(notice) }, trail = { NoticeCorner(notice) })
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(OpenPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NoticePicture(notice, 52.dp)
+                NoticePicture(notice, 56.dp)
                 TitleAndText(notice.title, notice.text, textLines = 5, modifier = Modifier.weight(1f))
                 if (notice.chronometer != null) {
                     Text(
@@ -381,7 +399,7 @@ private fun ExpandedTorch(torch: Torch) {
     Column(Modifier.width(width)) {
         CameraRow(width, lead = { Caption("Flashlight") }, trail = {})
         Row(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+            Modifier.padding(OpenPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (torch.maxLevel > 1) {
@@ -429,7 +447,10 @@ private fun NoticePicture(notice: Notice, size: Dp) {
             Icon(Icons.Rounded.Call, null, tint = Green)
         }
         notice.appIcon != null -> Picture(notice.appIcon, size, CircleShape)
-        else -> Badge(size, colors.raised) {}
+        notice.kind == NoticeKind.TIMER -> Badge(size, Amber.copy(alpha = 0.2f)) {
+            Icon(Icons.Rounded.Timer, null, tint = Amber)
+        }
+        else -> Badge(size, colors.raised) { Icon(Icons.Rounded.Notifications, null, tint = colors.accent) }
     }
 }
 
@@ -440,12 +461,19 @@ private fun Badge(size: Dp, color: Color, content: @Composable () -> Unit) = Box
 ) { content() }
 
 @Composable
-private fun TitleAndText(title: String, text: String, textLines: Int, modifier: Modifier = Modifier) {
+private fun TitleAndText(
+    title: String,
+    text: String,
+    textLines: Int,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+) {
+    val type = MaterialTheme.typography
     val colors = LocalIslandColors.current
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = (if (large) type.titleLarge else type.titleMedium).copy(fontWeight = FontWeight.SemiBold),
             color = colors.content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

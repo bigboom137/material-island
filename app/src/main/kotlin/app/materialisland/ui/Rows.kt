@@ -1,16 +1,21 @@
 package app.materialisland.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -18,11 +23,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -34,15 +41,10 @@ import kotlin.math.roundToInt
 /** A titled stack of rows that reads as one card with hairline gaps. */
 @Composable
 fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column {
-        Text(
-            title,
-            Modifier.padding(start = 16.dp, bottom = 10.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle(title)
         Column(
-            Modifier.clip(RoundedCornerShape(24.dp)),
+            Modifier.clip(GroupShape),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             content = content,
         )
@@ -50,26 +52,73 @@ fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+fun SectionTitle(title: String) = Text(
+    title,
+    Modifier.padding(start = 12.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleSmallEmphasized,
+    color = MaterialTheme.colorScheme.primary,
+)
+
+val GroupShape = RoundedCornerShape(28.dp)
+
+@Composable
 fun RowSurface(content: @Composable () -> Unit) = Surface(
     Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(4.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape = RoundedCornerShape(6.dp),
+    color = MaterialTheme.colorScheme.surfaceBright,
     content = content,
 )
 
 @Composable
-fun SwitchRow(title: String, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) = RowSurface {
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    detail: String? = null,
+    icon: ImageVector? = null,
+    onChange: (Boolean) -> Unit,
+) = RowSurface {
     Row(
         Modifier
             .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Texts(title, detail, Modifier.weight(1f))
         Switch(checked, onCheckedChange = null)
     }
+}
+
+/** A row that opens a page of its own. */
+@Composable
+fun NavRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) = RowSurface {
+    Row(
+        Modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 80.dp)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Texts(title, detail, Modifier.weight(1f))
+    }
+}
+
+@Composable
+fun IconBadge(icon: ImageVector) = Box(
+    Modifier
+        .size(48.dp)
+        .clip(MaterialShapes.Cookie9Sided.toShape())
+        .background(MaterialTheme.colorScheme.primaryContainer),
+    contentAlignment = Alignment.Center,
+) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+
+@Composable
+fun InfoRow(title: String, detail: String) = RowSurface {
+    Texts(title, detail, Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
 }
 
 @Composable
@@ -88,7 +137,7 @@ fun LinkRow(title: String, detail: String, onClick: () -> Unit) = RowSurface {
 fun SliderRow(title: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) = RowSurface {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
         Row {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(
                 "$value $unit",
                 style = MaterialTheme.typography.bodyLarge,
@@ -111,7 +160,7 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
         Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             options.forEachIndexed { index, option ->
                 ToggleButton(
@@ -131,7 +180,7 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
 
 @Composable
 fun Texts(title: String, detail: String?, modifier: Modifier = Modifier) = Column(modifier) {
-    Text(title, style = MaterialTheme.typography.bodyLarge)
+    Text(title, style = MaterialTheme.typography.titleMedium)
     if (detail != null) {
         Text(
             detail,

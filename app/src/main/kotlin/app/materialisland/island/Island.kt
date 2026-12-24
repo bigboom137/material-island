@@ -68,9 +68,12 @@ object Island {
         if (_state.value.flash != null) startFlashTimeout()
     }
 
-    fun dismiss(key: String) = _state.update { it.dismissing(key) }
+    fun dismiss(key: String) =
+        if (_state.value.flash?.key == key) clearFlash() else _state.update { it.dismissing(key) }
 
-    fun cycle(step: Int, settings: IslandSettings) = _state.update { it.cycled(step, settings) }
+    /** Something that is only passing through covers the rest, so swiping clears that first. */
+    fun cycle(step: Int, settings: IslandSettings) =
+        if (_state.value.flash != null) clearFlash() else _state.update { it.cycled(step, settings) }
 
     fun updateDevice(change: IslandState.Device.() -> IslandState.Device) =
         _state.update { it.copy(device = it.device.change()) }

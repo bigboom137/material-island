@@ -12,7 +12,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AppTheme(dark = isSystemInDarkTheme()) { SettingsScreen() }
+            AppTheme(dark = isSystemInDarkTheme()) { App() }
         }
     }
 }

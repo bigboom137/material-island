@@ -3,8 +3,6 @@ package app.materialisland.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
@@ -24,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -49,9 +48,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Where the front camera is, in window pixels. */
-data class Cutout(val rect: Rect, val isReal: Boolean)
-
 /**
  * Owns the island's two windows.
  *
@@ -65,7 +61,7 @@ class IslandOverlay(private val context: Context) {
     private val owner = OverlayOwner()
     private lateinit var scope: CoroutineScope
 
-    private var cutout by mutableStateOf(Cutout(Rect(), isReal = false))
+    private var cutout by mutableStateOf(Cutout(IntRect.Zero, isReal = false, IntSize.Zero))
     /** Set by the UI on every frame the island moves. Empty when hidden. */
     private var bounds by mutableStateOf(IntRect.Zero)
 
@@ -177,30 +173,6 @@ class IslandOverlay(private val context: Context) {
             }
     }
 
-    private fun findCutout(insets: WindowInsets) {
-        val screen = windows.currentWindowMetrics.bounds
-        val hole = insets.displayCutout?.let { cutout ->
-            val exact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                cutout.cutoutPath?.let { path ->
-                    RectF().also { path.computeBounds(it, true) }.let { Rect().apply { it.round(this) } }
-                }
-            } else {
-                null
-            }
-            // The path covers every cutout; only trust it when it describes the top one.
-            exact?.takeIf { !it.isEmpty && Rect.intersects(it, cutout.boundingRectTop) && it.height() < screen.height() / 4 }
-                ?: cutout.boundingRectTop.takeIf { !it.isEmpty }
-        }
-        cutout = if (hole != null) {
-            Cutout(hole, isReal = true)
-        } else {
-            val bar = windows.currentWindowMetrics.windowInsets
-                .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
-            val center = screen.width() / 2
-            Cutout(Rect(center, bar / 2, center, bar / 2), isReal = false)
-        }
-    }
-
     private fun fitTouchWindow(b: IntRect) {
         if (touchParams.x == b.left && touchParams.y == b.top &&
             touchParams.width == b.width && touchParams.height == b.height
@@ -266,7 +238,7 @@ class IslandOverlay(private val context: Context) {
         }
 
         override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
-            findCutout(insets)
+            cutout = windows.detectCutout(insets)
             return super.dispatchApplyWindowInsets(insets)
         }
     }

@@ -4,30 +4,34 @@
 
 Created in [T3 Code](https://t3.codes).
 
-An Android app that draws a Dynamic-Island-style pill around the front camera, on top of other apps, the status bar and the lock screen. On phones without a camera cutout it sits at the top centre.
+An Android app that draws a Dynamic-Island-style pill around the front camera, on top of other apps, the status bar and the lock screen. On phones without a camera cutout it sits at the top centre. When nothing is going on, nothing is drawn.
 
 ## What it shows
+
+Closed, the island is only as wide as it has to be: the app's icon on one side of the camera, and a ring or a small symbol on the other. The ring fills with the song, the download, the battery or the torch level, and drains with a timer. Text appears when you expand it.
 
 - **Media:** artwork, play and pause, skip, and a seek bar. Paused media goes away after two minutes.
 - **Calls:** caller, answer and decline, call time and hang up.
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
-- **Messages:** ordinary notifications pop up for a few seconds. Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
+- **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
 - **Phone status:** charging and low battery, silent and vibrate, Do Not Disturb, headphones, flashlight and, if turned on, unlocking.
 
 When two activities are running, the second one sits in a small bubble next to the pill. Tap the bubble to expand it.
 
-Each type can be switched off, and single apps can be muted. By default the island hides in landscape, in full screen, and for whatever the open app already shows. Incoming calls still appear.
+Each type can be switched off. Under Apps, you can hide the island while chosen apps are open, or keep everything from chosen apps off it. By default the island hides in landscape, in full screen, and for whatever the open app already shows. Incoming calls still appear.
 
 ## Gestures
 
 | Gesture | Result |
 | --- | --- |
-| Tap | Expand an activity, or open its app if you choose that in settings. Opens the app from a message or an expanded activity. Opens the quick panel when idle. |
-| Hold the closed island | Open the quick panel |
-| Swipe down | Expand, or open the quick panel when idle |
+| Tap | Expand an activity, or open its app if you choose that in settings. Opens the app from an expanded activity or message. On the bare camera, opens the quick panel. |
+| Hold the closed island or the bare camera | Open the quick panel |
+| Swipe down | Expand, or open the quick panel from the bare camera |
 | Swipe up | Close, or clear what is showing |
 | Swipe sideways | Switch between activities, or clear a message |
 | Tap outside | Close |
+
+You can turn off opening the quick panel from the bare camera under Behaviour, if it gets in the way of the status bar.
 
 The quick panel has media volume, optional brightness, flashlight, screenshot, lock, settings and up to five apps of your choice.
 
@@ -42,7 +46,12 @@ adb install app/build/outputs/apk/release/app-release.apk
 
 The release build is signed with your local debug key; use your own before sharing it. `assembleDebug` works too, but its animations are noticeably less smooth.
 
-Then open the app and grant the two permissions it asks for:
+Then open the app. Setup starts by lining the island up:
+
+1. **Camera:** drag anywhere to move the ring onto your camera, then match its size. It starts from the cutout your phone reports.
+2. **Size:** adjust the island's height and width while you see it in place.
+
+You can come back to both later under "Camera and size". Last, setup asks for two permissions:
 
 1. **Accessibility service**, which draws the island.
 2. **Notification access**, which brings in media, calls, live activities and messages.
@@ -68,6 +77,8 @@ There is no `INTERNET` permission, so the app cannot open network connections. I
 - **Full screen:** the island can take about a second to notice full screen, because Android does not announce it to the overlay and the app has to poll.
 - **Screen readers:** TalkBack reads the island as one item, with its buttons offered as actions. Replies cannot be started that way; open the app instead.
 
+- **Foldables:** the camera you set by hand applies to the screen you set it on. The other screen uses the cutout the phone reports.
+
 ## How it fits together
 
 Code is in `app/src/main/kotlin/app/materialisland`:
@@ -76,6 +87,6 @@ Code is in `app/src/main/kotlin/app/materialisland`:
 - `sources`: turns notifications, media sessions and phone events into island items.
 - `service`: the accessibility service that hosts the overlay, and the notification listener.
 - `overlay`: the two windows, placement around the camera, gestures and all island content.
-- `ui`: the settings app.
+- `ui`: first-time setup and the settings app.
 
 The overlay uses two windows. The canvas draws everything; it is full width, never resizes and ignores touches, so animations do not reallocate its surface. An invisible touch window follows the island's bounds and passes touches to the canvas, so the area around the island stays usable.

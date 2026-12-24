@@ -42,7 +42,7 @@ enum class Demo(val label: String) {
                 }
                 TIMER -> {
                     val end = System.currentTimeMillis() + 30_000
-                    Island.show(notice(NoticeKind.TIMER, "Tea", "Timer").copy(chronometer = Chronometer(end, countsDown = true)))
+                    Island.show(notice(NoticeKind.TIMER, "Tea", "Timer").copy(chronometer = Chronometer(end, countsDown = true, totalMs = 30_000)))
                     delay(30_000)
                     Island.remove("demo:TIMER")
                 }
@@ -71,6 +71,13 @@ enum class Demo(val label: String) {
     }
 }
 
+/** Examples for previews inside the app. */
+fun sampleItems(): List<IslandItem> = listOf(
+    DemoPlayer().media(),
+    SystemEvent(SystemEvent.Kind.CHARGING, "Charging", "82%", 0.82f),
+    SystemEvent(SystemEvent.Kind.HEADPHONES, "Headphones"),
+)
+
 private class DemoPlayer : MediaControls {
     private var playing = true
     private var position = 48_000L
@@ -79,7 +86,7 @@ private class DemoPlayer : MediaControls {
 
     fun media() = Media(
         key = "demo:MUSIC", pkg = "demo", appName = "Demo", title = "Clair de Lune", artist = "Claude Debussy",
-        art = art, accent = Color.rgb(255, 176, 138), playing = playing, positionMs = position, positionAt = since,
+        art = art, appIcon = null, accent = Color.rgb(255, 176, 138), playing = playing, positionMs = position, positionAt = since,
         speed = 1f, durationMs = 302_000, canSkipPrevious = true, canSkipNext = true, canSeek = true, controls = this,
     )
 

@@ -87,7 +87,7 @@ fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) 
         val density = LocalDensity.current
         var windowWidth by remember { mutableStateOf(0) }
         val geometry = remember(windowWidth, cutout, settings, density) {
-            IslandGeometry.of(windowWidth, cutout, settings, density.density)
+            IslandGeometry.of(windowWidth, cutout.corrected(settings.camera), settings, density.density)
         }
         val colors = islandColors(settings.style, MaterialTheme.colorScheme)
         CompositionLocalProvider(
@@ -113,7 +113,9 @@ private fun IslandScene(
     val hidden = presentation == Presentation.Hidden
     // While hiding, keep drawing what was there so it can shrink away.
     var lastShown by remember { mutableStateOf<Presentation>(Presentation.Idle) }
-    val appear by animateFloatAsState(if (hidden) 0f else 1f, bouncy(settings.lively), label = "appear")
+    // Idle draws nothing either: the island grows out of the camera and disappears back into it.
+    val drawn = !hidden && presentation != Presentation.Idle
+    val appear by animateFloatAsState(if (drawn) 1f else 0f, bouncy(settings.lively), label = "appear")
     // Once it is gone, let go of it, or its animations would run on unseen.
     val gone by remember { derivedStateOf { appear <= 0.01f } }
     val shown = when {
@@ -255,22 +257,7 @@ private fun Pill(
     Box(
         Modifier
             .onGloballyPositioned { onPlaced(IntRect(it.positionInWindow().round(), it.size)) }
-            .graphicsLayer {
-                val scale = appear().coerceAtLeast(0f) * (1f + 0.04f * press)
-                scaleX = scale
-                scaleY = scale
-                alpha = (appear() * 2f).coerceIn(0f, 1f)
-                translationX = pull.value.x
-                translationY = pull.value.y
-                transformOrigin = TransformOrigin(0.5f, if (size.height > geometry.height * 1.5f) 0f else 0.5f)
-            }
-            .shadow(if (shown is Presentation.Compact || shown == Presentation.Idle) 0.dp else 12.dp, PillShape)
-            .clip(PillShape)
-            .background(colors.surface)
-            .semantics {
-                contentDescription = shown.spokenText()
-                onClick { tap(); true }
-            }
+            // Outside the layer, so the camera still takes gestures while nothing is drawn.
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -312,6 +299,26 @@ private fun Pill(
                     // Follows the finger with resistance, so it feels attached to the camera.
                     scope.launch { pull.snapTo(Offset(total.x * 0.12f, (total.y * 0.12f).coerceAtLeast(-8f))) }
                 }
+            }
+            .graphicsLayer {
+                val scale = appear().coerceAtLeast(0f) * (1f + 0.04f * press)
+                scaleX = scale
+                scaleY = scale
+                alpha = (appear() * 2f).coerceIn(0f, 1f)
+                translationX = pull.value.x
+                translationY = pull.value.y
+                val camera = geometry.holeCenter - geometry.left(size.width.toInt())
+                transformOrigin = TransformOrigin(
+                    (camera / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                    geometry.height / 2f / size.height.coerceAtLeast(1f),
+                )
+            }
+            .shadow(if (shown is Presentation.Compact || shown == Presentation.Idle) 0.dp else 12.dp, PillShape)
+            .clip(PillShape)
+            .background(colors.surface)
+            .semantics {
+                contentDescription = shown.spokenText()
+                onClick { tap(); true }
             },
     ) {
         Morph(shown, settings.lively) { target -> IslandContent(target, onTyping) }
@@ -321,14 +328,14 @@ private fun Pill(
 /** How far down counts as pulling the island open. */
 val PULL_DISTANCE = 14.dp
 
-private val PillShape = RoundedCornerShape(34.dp)
+val PillShape = RoundedCornerShape(38.dp)
 
 /**
  * Springs between the sizes of successive contents while they blur past each other.
  * AnimatedContent would do most of this, but it does not animate content that resizes itself.
  */
 @Composable
-private fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentation) -> Unit) {
+fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentation) -> Unit) {
     val targetKey = contentKey(target)
     val latest = remember { mutableMapOf<String, Presentation>() }
     latest[targetKey] = target
@@ -383,7 +390,7 @@ private fun contentKey(p: Presentation) = when (p) {
 }
 
 @Composable
-private fun IslandContent(p: Presentation, onTyping: (Boolean) -> Unit) {
+fun IslandContent(p: Presentation, onTyping: (Boolean) -> Unit) {
     when (p) {
         Presentation.Hidden, Presentation.Idle -> IdleContent()
         is Presentation.Compact -> CompactContent(p.item)

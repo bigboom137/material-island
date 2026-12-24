@@ -2,6 +2,7 @@ package app.materialisland.island
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,16 +20,18 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
 
     private fun read(): IslandSettings {
         val d = IslandSettings()
+        // A backup can be restored to another phone, whose camera is somewhere else.
+        val samePhone = prefs.getString("setupOn", null) == Build.MODEL
         return IslandSettings(
             enabled = prefs.getBoolean("enabled", d.enabled),
-            offsetX = prefs.getInt("offsetX", d.offsetX),
-            offsetY = prefs.getInt("offsetY", d.offsetY),
+            setupDone = samePhone && prefs.getBoolean("setupDone", d.setupDone),
+            camera = if (samePhone) CameraSpot.decode(prefs.getString("camera", null)) else null,
             extraWidth = prefs.getInt("extraWidth", d.extraWidth),
             extraHeight = prefs.getInt("extraHeight", d.extraHeight),
             style = enumOr(prefs.getString("style", null), d.style),
-            showWhenIdle = prefs.getBoolean("showWhenIdle", d.showWhenIdle),
             lively = prefs.getBoolean("lively", d.lively),
             tapAction = enumOr(prefs.getString("tapAction", null), d.tapAction),
+            panelFromCamera = prefs.getBoolean("panelFromCamera", d.panelFromCamera),
             haptics = prefs.getBoolean("haptics", d.haptics),
             popupSeconds = prefs.getInt("popupSeconds", d.popupSeconds),
             urgentOnly = prefs.getBoolean("urgentOnly", d.urgentOnly),
@@ -38,6 +41,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             showOnLockScreen = prefs.getBoolean("showOnLockScreen", d.showOnLockScreen),
             media = prefs.getBoolean("media", d.media),
             messages = prefs.getBoolean("messages", d.messages),
+            messagePreview = prefs.getBoolean("messagePreview", d.messagePreview),
             calls = prefs.getBoolean("calls", d.calls),
             liveUpdates = prefs.getBoolean("liveUpdates", d.liveUpdates),
             battery = prefs.getBoolean("battery", d.battery),
@@ -45,20 +49,22 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             torch = prefs.getBoolean("torch", d.torch),
             unlock = prefs.getBoolean("unlock", d.unlock),
             mutedApps = prefs.getStringSet("mutedApps", null)?.toSet() ?: d.mutedApps,
+            hiddenInApps = prefs.getStringSet("hiddenInApps", null)?.toSet() ?: d.hiddenInApps,
             shortcuts = prefs.getString("shortcuts", null)?.split(',')?.filter { it.isNotEmpty() } ?: d.shortcuts,
         )
     }
 
     private fun write(s: IslandSettings) = prefs.edit {
         putBoolean("enabled", s.enabled)
-        putInt("offsetX", s.offsetX)
-        putInt("offsetY", s.offsetY)
+        putString("setupOn", Build.MODEL)
+        putBoolean("setupDone", s.setupDone)
+        putString("camera", s.camera?.encode())
         putInt("extraWidth", s.extraWidth)
         putInt("extraHeight", s.extraHeight)
         putString("style", s.style.name)
-        putBoolean("showWhenIdle", s.showWhenIdle)
         putBoolean("lively", s.lively)
         putString("tapAction", s.tapAction.name)
+        putBoolean("panelFromCamera", s.panelFromCamera)
         putBoolean("haptics", s.haptics)
         putInt("popupSeconds", s.popupSeconds)
         putBoolean("urgentOnly", s.urgentOnly)
@@ -68,6 +74,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putBoolean("showOnLockScreen", s.showOnLockScreen)
         putBoolean("media", s.media)
         putBoolean("messages", s.messages)
+        putBoolean("messagePreview", s.messagePreview)
         putBoolean("calls", s.calls)
         putBoolean("liveUpdates", s.liveUpdates)
         putBoolean("battery", s.battery)
@@ -75,6 +82,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putBoolean("torch", s.torch)
         putBoolean("unlock", s.unlock)
         putStringSet("mutedApps", s.mutedApps)
+        putStringSet("hiddenInApps", s.hiddenInApps)
         putString("shortcuts", s.shortcuts.joinToString(","))
     }
 

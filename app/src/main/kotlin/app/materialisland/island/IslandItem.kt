@@ -25,6 +25,7 @@ data class Media(
     val title: String,
     val artist: String,
     val art: Bitmap?,
+    val appIcon: Bitmap?,
     /** Dominant colour of the artwork, if it has one. */
     val accent: Int?,
     val playing: Boolean,
@@ -113,6 +114,8 @@ data class Chronometer(
     /** Wall-clock time the count runs from, or down to. */
     val baseMs: Long,
     val countsDown: Boolean,
+    /** For a count down, how much time there was when it was first seen. */
+    val totalMs: Long = 0,
 )
 
 data class NoticeAction(

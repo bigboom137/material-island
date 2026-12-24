@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#7c3aed"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">MI</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" role="img" aria-label="Material Island">
+  <defs>
+    <linearGradient id="sky" x1="54" y1="18" x2="54" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d28d9"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="18" y="18" width="72" height="72" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <path fill="url(#sky)" d="M18,18h72v72h-72z"/>
+    <path fill="#3b1486" d="M-6,71q6,-5 12,0t12,0t12,0t12,0t12,0t12,0t12,0t12,0t12,0t12,0V108H-6Z"/>
+    <path fill="#ffb087" d="M39.2,42A15,15 0 0 1 68.8,42Z"/>
+    <path fill="#fff" d="M37,45H71A9,9 0 0 1 71,63H37A9,9 0 0 1 37,45Z"/>
+    <path fill="#3b1486" d="M69.5,50A4,4 0 0 0 69.5,58A4,4 0 0 0 69.5,50Z"/>
+  </g>
 </svg>

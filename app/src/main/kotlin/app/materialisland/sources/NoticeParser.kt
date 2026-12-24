@@ -94,7 +94,11 @@ class NoticeParser(private val context: Context) {
             },
             indeterminate = indeterminate,
             chronometer = if (showsWhen && !incoming && x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) {
-                Chronometer(n.`when`, x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false))
+                Chronometer(
+                    baseMs = n.`when`,
+                    countsDown = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false),
+                    totalMs = (n.`when` - System.currentTimeMillis()).coerceAtLeast(0),
+                )
             } else {
                 null
             },

@@ -1,0 +1,272 @@
+package app.materialisland.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.materialisland.island.IslandSettings
+import app.materialisland.island.IslandStyle
+import app.materialisland.island.TapAction
+import app.materialisland.overlay.AppTheme
+import app.materialisland.overlay.Waveform
+import app.materialisland.overlay.islandColors
+import app.materialisland.sources.appLabel
+
+@Composable
+private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    Scaffold(
+        Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(title, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    FilledTonalIconButton(onBack, Modifier.padding(horizontal = 8.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scroll,
+            )
+        },
+        containerColor = color,
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .wrapContentWidth()
+                .widthIn(max = 640.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> Unit) = PageFrame("What it shows", onBack) {
+    val context = LocalContext.current
+    Section("Activities") {
+        SwitchRow("Music and video", s.media, icon = Icons.Rounded.MusicNote) { update { copy(media = it) } }
+        SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
+        SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
+            update { copy(liveUpdates = it) }
+        }
+    }
+    Section("Messages") {
+        SwitchRow("Messages", s.messages, "Appear for a moment when they arrive", Icons.AutoMirrored.Rounded.Chat) {
+            update { copy(messages = it) }
+        }
+        if (s.messages) {
+            SwitchRow("Only urgent messages", s.urgentOnly, "The ones Android itself would pop up") {
+                update { copy(urgentOnly = it) }
+            }
+            SwitchRow("Show the text right away", s.messagePreview, "Otherwise only the icon, until you tap it") {
+                update { copy(messagePreview = it) }
+            }
+            SliderRow("Messages stay for", s.popupSeconds, 2..15, "s") { update { copy(popupSeconds = it) } }
+        }
+    }
+    Section("Phone") {
+        SwitchRow("Charging and battery", s.battery, icon = Icons.Rounded.BatteryChargingFull) { update { copy(battery = it) } }
+        SwitchRow("Sound", s.sound, "Silent mode, Do Not Disturb, headphones", Icons.AutoMirrored.Rounded.VolumeUp) {
+            update { copy(sound = it) }
+        }
+        SwitchRow("Flashlight", s.torch, icon = Icons.Rounded.FlashlightOn) { update { copy(torch = it) } }
+        SwitchRow("Unlocking", s.unlock, icon = Icons.Rounded.LockOpen) { update { copy(unlock = it) } }
+    }
+    Section("Access") {
+        LinkRow("Notification access", if (access.notifications) "On" else "Off", context::openNotificationAccess)
+    }
+}
+
+@Composable
+fun AppsPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Apps", onBack) {
+    val context = LocalContext.current
+    fun names(apps: Set<String>) = apps.map(context::appLabel).sorted().joinToString()
+    var picking by remember { mutableStateOf<AppList?>(null) }
+    Section("Turn the island off") {
+        val hidden = remember(s.hiddenInApps) { names(s.hiddenInApps) }
+        val muted = remember(s.mutedApps) { names(s.mutedApps) }
+        LinkRow("While these apps are open", hidden.ifEmpty { "None yet. Incoming calls still appear" }) { picking = AppList.HIDDEN_IN }
+        LinkRow("For anything from these apps", muted.ifEmpty { "None yet. Covers their music, calls and notifications" }) {
+            picking = AppList.MUTED
+        }
+    }
+    when (picking) {
+        AppList.HIDDEN_IN -> AppPicker(
+            "Hide the island while these are open",
+            s.hiddenInApps,
+            onToggle = { pkg -> update { copy(hiddenInApps = hiddenInApps.toggled(pkg)) } },
+            onClose = { picking = null },
+        )
+        AppList.MUTED -> AppPicker(
+            "Keep these apps off the island",
+            s.mutedApps,
+            onToggle = { pkg -> update { copy(mutedApps = mutedApps.toggled(pkg)) } },
+            onClose = { picking = null },
+        )
+        null -> Unit
+    }
+}
+
+private enum class AppList { HIDDEN_IN, MUTED }
+
+private fun Set<String>.toggled(pkg: String) = if (pkg in this) this - pkg else this + pkg
+
+@Composable
+fun LookPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Look", onBack) {
+    PhonePreview(s)
+    Section("Colour") {
+        RowSurface {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IslandStyle.entries.forEach { style ->
+                    Swatch(style, style == s.style, Modifier.weight(1f)) { update { copy(style = style) } }
+                }
+            }
+        }
+    }
+    Section("Motion") {
+        SwitchRow("Bouncy motion", s.lively) { update { copy(lively = it) } }
+    }
+}
+
+@Composable
+private fun Swatch(style: IslandStyle, selected: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier
+        .clip(RoundedCornerShape(20.dp))
+        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+        .border(
+            2.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            RoundedCornerShape(20.dp),
+        )
+        .selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 16.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    AppTheme(dark = true) {
+        val colors = islandColors(style, MaterialTheme.colorScheme)
+        Row(
+            Modifier.fillMaxWidth().widthIn(max = 96.dp).height(32.dp).clip(CircleShape).background(colors.surface).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(colors.accent))
+            Waveform(false, colors.accent, Modifier.size(18.dp, 14.dp))
+        }
+    }
+    Text(style.label, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+fun BehaviourPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Behaviour", onBack) {
+    Section("Touch") {
+        ChoiceRow("Tap to", TapAction.entries, s.tapAction, { it.label }) { update { copy(tapAction = it) } }
+        SwitchRow("Quick panel from the camera", s.panelFromCamera, "Tap or hold the camera when nothing is showing") {
+            update { copy(panelFromCamera = it) }
+        }
+        SwitchRow("Vibrate on touch", s.haptics) { update { copy(haptics = it) } }
+    }
+    Section("When to hide") {
+        SwitchRow("What the open app already shows", s.hideForOpenApp) { update { copy(hideForOpenApp = it) } }
+        SwitchRow("In full screen", s.hideInFullscreen, "Incoming calls still appear") { update { copy(hideInFullscreen = it) } }
+        SwitchRow("In landscape", s.hideInLandscape, "Incoming calls still appear") { update { copy(hideInLandscape = it) } }
+    }
+    Section("Lock screen") {
+        SwitchRow("Show on the lock screen", s.showOnLockScreen, "Follows your lock screen privacy settings. Calls always show") {
+            update { copy(showOnLockScreen = it) }
+        }
+    }
+}
+
+@Composable
+fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> Unit) = PageFrame("Quick panel", onBack) {
+    val context = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    Section("In the panel") {
+        val names = remember(s.shortcuts) { s.shortcuts.map(context::appLabel) }
+        LinkRow("Apps", names.joinToString().ifEmpty { "None yet" }) { picking = true }
+        LinkRow(
+            "Brightness slider",
+            if (access.brightness) "On" else "Needs permission to change system settings",
+            context::openBrightnessAccess,
+        )
+    }
+    if (picking) {
+        AppPicker(
+            "Pick up to ${IslandSettings.MAX_SHORTCUTS} apps",
+            s.shortcuts,
+            IslandSettings.MAX_SHORTCUTS,
+            onToggle = { pkg -> update { copy(shortcuts = if (pkg in shortcuts) shortcuts - pkg else shortcuts + pkg) } },
+            onClose = { picking = false },
+        )
+    }
+}
+
+@Composable
+fun GesturesPage(s: IslandSettings, onBack: () -> Unit) = PageFrame("Gestures", onBack) {
+    val tap = if (s.tapAction == TapAction.EXPAND) "Expand it" else "Open its app"
+    val idle = if (s.panelFromCamera) listOf("Tap, hold or swipe down" to "Open the quick panel") else emptyList()
+    Section("On the island") {
+        listOf(
+            "Tap" to if (s.messagePreview) "$tap. On a message, open its app" else tap,
+            "Hold" to "Open the quick panel",
+            "Swipe down" to "Expand",
+            "Swipe up" to "Close, or clear what is showing",
+            "Swipe sideways" to "Switch between activities, or clear a message",
+        ).forEach { (gesture, result) -> InfoRow(gesture, result) }
+    }
+    if (idle.isNotEmpty()) {
+        Section("On the camera, when nothing is showing") {
+            idle.forEach { (gesture, result) -> InfoRow(gesture, result) }
+        }
+    }
+}
