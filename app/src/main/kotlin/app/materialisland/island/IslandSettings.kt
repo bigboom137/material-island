@@ -27,6 +27,8 @@ data class IslandSettings(
     val statusSeconds: Int = 3,
     /** How long music stays once it is paused. */
     val pausedMinutes: Int = 2,
+    /** Or it goes at once, and [pausedMinutes] does not matter. */
+    val hidePaused: Boolean = false,
     val urgentOnly: Boolean = true,
 
     val hideInLandscape: Boolean = false,

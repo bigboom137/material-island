@@ -31,6 +31,7 @@ class NotificationService : NotificationListenerService() {
         // Pick up calls, timers and downloads that started before we did.
         activeNotifications.orEmpty().forEach { sbn ->
             seen.add(sbn.key)
+            media?.noticePosted(sbn)
             val notice = parser.parse(sbn, currentRanking?.of(sbn.key)) ?: return@forEach
             if (notice.kind != NoticeKind.MESSAGE) Island.show(notice, mayOpen = settings.allows(notice))
         }
@@ -52,6 +53,7 @@ class NotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankings: RankingMap) {
+        media?.noticePosted(sbn)
         val ranking = rankings.of(sbn.key)
         val notice = parser.parse(sbn, ranking)
         val isUpdate = !seen.add(sbn.key)
@@ -67,7 +69,8 @@ class NotificationService : NotificationListenerService() {
         }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankings: RankingMap, reason: Int) {
+        media?.noticeRemoved(sbn.key, byUser = reason in BY_USER)
         seen.remove(sbn.key)
         Island.remove(sbn.key)
         Island.clearFlash(sbn.key)
@@ -114,6 +117,8 @@ class NotificationService : NotificationListenerService() {
 
     companion object {
         private var connected: NotificationService? = null
+
+        private val BY_USER = setOf(REASON_CANCEL, REASON_CANCEL_ALL, REASON_GROUP_SUMMARY_CANCELED, REASON_SNOOZED)
 
         /** Notification.FLAG_SILENT, which is not public. */
         private const val FLAG_SILENT = 1 shl 17

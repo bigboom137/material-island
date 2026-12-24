@@ -1,6 +1,7 @@
 package app.materialisland.sources
 
 import android.app.ActivityOptions
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -16,7 +17,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.os.BundleCompat
 import app.materialisland.island.Island
 import app.materialisland.island.Media
 import app.materialisland.island.MediaControls
@@ -27,6 +30,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
     private val manager = context.getSystemService(MediaSessionManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val sessions = mutableMapOf<MediaSession.Token, Session>()
+    /** Which session each media notification is for. Android leaves that out when it reports one as removed. */
+    private val notices = mutableMapOf<String, MediaSession.Token>()
     /** Delayed messages stand still while the phone sleeps, so check again when it wakes. */
     private val onWake = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = sessions.values.forEach { it.expireIfStale() }
@@ -46,6 +51,25 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         context.unregisterReceiver(onWake)
         manager.removeOnActiveSessionsChangedListener(onSessionsChanged)
         sync(emptyList())
+    }
+
+    fun noticePosted(sbn: StatusBarNotification) {
+        val token = BundleCompat.getParcelable(
+            sbn.notification.extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java,
+        )
+        if (token == null) {
+            notices.remove(sbn.key)
+        } else {
+            notices[sbn.key] = token
+            sessions[token]?.noticeIsBack()
+        }
+    }
+
+    /** [byUser] when they swiped it away, and not the app itself. */
+    fun noticeRemoved(key: String, byUser: Boolean) {
+        val token = notices.remove(key) ?: return
+        // Some apps take it down only to put up another.
+        handler.postDelayed({ if (token !in notices.values) sessions[token]?.noticeIsGone(byUser) }, 500)
     }
 
     private fun sync(controllers: List<MediaController>) {
@@ -68,6 +92,10 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         private var durationMs = 0L
         private var shown = false
         private var pausedAt = 0L
+        /** Its notification went away. What is paused then has nothing left to come back to. */
+        private var noticeGone = false
+        /** The user swiped the notification away, even if it plays on. */
+        private var dismissed = false
         // Not hide(): the user may have chosen a longer time since.
         private val expirePaused = Runnable { publish() }
 
@@ -103,8 +131,10 @@ class MediaSource(private val context: Context, private val listener: ComponentN
             val state = controller.playbackState
             val playing = state?.state in PLAYING
             handler.removeCallbacks(expirePaused)
+            if (!playing) dismissed = false
             when {
                 state == null || state.state in ENDED || title.isEmpty() -> return hide()
+                dismissed || noticeGone && !playing -> return hide()
                 // Sessions linger for days after use. Only pick one up once it plays.
                 !playing && !shown -> return
                 playing -> pausedAt = 0
@@ -137,6 +167,19 @@ class MediaSource(private val context: Context, private val listener: ComponentN
                     controls = this,
                 ),
             )
+        }
+
+        fun noticeIsGone(byUser: Boolean) {
+            noticeGone = true
+            dismissed = byUser
+            publish()
+        }
+
+        fun noticeIsBack() {
+            if (!noticeGone) return
+            noticeGone = false
+            dismissed = false
+            publish()
         }
 
         fun expireIfStale(): Boolean {

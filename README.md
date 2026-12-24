@@ -10,7 +10,7 @@ An Android app that draws a Dynamic-Island-style pill around the front camera, o
 
 Closed, the island is only as wide as it has to be: the app's icon on one side of the camera, and a ring or a small symbol on the other. The ring fills with the song, the download, the battery or the torch level, and drains with a timer. Text appears when you expand it.
 
-- **Media:** artwork, play and pause, skip, and a seek bar. Paused media goes away after two minutes, or as long as you choose.
+- **Media:** artwork, play and pause, skip, and a seek bar. Media goes away when you dismiss its notification, or once it has been paused for two minutes. You can choose another time, or have it go as soon as it is paused.
 - **Calls:** caller, answer and decline, call time and hang up.
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
 - **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
@@ -97,6 +97,7 @@ There is no `INTERNET` permission, so the app cannot open network connections. I
   ```
 
 - **Full screen:** if you hide the island there, it can take about a second to notice, because Android does not announce it to the overlay and the app has to poll.
+- **Dismissing media:** on newer Android versions, swiping the player sideways in the notification shade only hides it there, and no other app is told. Hold it and choose Hide, use Clear all, or swipe up on the island.
 - **Headphone battery:** many headphones report one level for both sides, and some report none. Android keeps the separate levels for each earbud and the case to itself. Reading the level uses a call outside the public Android API, which a future version could close.
 - **Screen readers:** TalkBack reads the island as one item, with its buttons offered as actions. Replies cannot be started that way; open the app instead.
 

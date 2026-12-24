@@ -159,6 +159,43 @@ class IslandStateTest {
     }
 
     @Test
+    fun `a timer that ends sooner is another one, with a length of its own`() {
+        fun ending(at: Long, total: Long) = timer.copy(chronometer = Chronometer(at, countsDown = true, totalMs = total))
+        fun IslandState.total() = (live.single() as Notice).chronometer?.totalMs
+        val state = stateOf(ending(600_000, 600_000))
+        assertEquals(25_000L, state.withLive(ending(40_000, 25_000)).total())
+        // Resumed after a pause.
+        assertEquals(600_000L, state.withLive(ending(700_000, 500_000)).total())
+    }
+
+    @Test
+    fun `paused music goes at once when asked to, but not from under the finger`() {
+        fun music(playing: Boolean) = Media(
+            key = "music", pkg = "music", appName = "Music", title = "Song", artist = "Band", art = null, appIcon = null,
+            accent = null, playing = playing, positionMs = 0, positionAt = 0, speed = 1f, durationMs = 0,
+            canSkipPrevious = false, canSkipNext = false, canSeek = false, controls = NoControls,
+        )
+        val away = settings.copy(hidePaused = true)
+        val paused = music(playing = false)
+        assertEquals(Presentation.Compact(paused, null), stateOf(paused).shown())
+        assertEquals(Presentation.Idle, stateOf(paused).shown(away))
+        assertEquals(Presentation.Compact(timer, null), stateOf(paused, timer).shown(away))
+        assertEquals(Presentation.Compact(music(playing = true), null), stateOf(paused).withLive(music(playing = true)).shown(away))
+
+        val open = stateOf(music(playing = true)).copy(open = IslandState.Open.ITEM).withLive(paused)
+        assertEquals(Presentation.Expanded(paused), open.shown(away))
+        assertEquals(Presentation.Idle, open.collapsed().shown(away))
+    }
+
+    private object NoControls : MediaControls {
+        override fun playPause() = Unit
+        override fun next() = Unit
+        override fun previous() = Unit
+        override fun seekTo(positionMs: Long) = Unit
+        override fun open() = Unit
+    }
+
+    @Test
     fun `flash does not interrupt something open`() {
         val open = stateOf(timer).copy(open = IslandState.Open.ITEM)
         assertNull(open.withFlash(message).flash)

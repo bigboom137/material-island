@@ -55,6 +55,11 @@ fun visibleLive(state: IslandState, settings: IslandSettings): List<LiveItem> {
         // It says what someone asked for, and works on nothing while the phone is locked.
         .filterNot { device.locked && it is CloudiveTask }
         .filterNot { item ->
+            // On an open card the button that paused it can also play it again, so that stays until it is closed.
+            val open = state.open == IslandState.Open.ITEM && (state.selected == null || state.selected == item.key)
+            settings.hidePaused && item is Media && !item.playing && !open
+        }
+        .filterNot { item ->
             // The open app already shows its own media and progress. A ringing call still matters.
             settings.hideForOpenApp && !device.locked && item.pkg != null &&
                 item.pkg == device.foregroundPkg && !(item is Notice && item.incomingCall) && item !is CloudiveTask
@@ -135,6 +140,8 @@ fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
 private fun LiveItem.continuing(previous: LiveItem): LiveItem {
     val now = (this as? Notice)?.chronometer ?: return this
     val before = (previous as? Notice)?.chronometer ?: return this
+    // Pausing and adding time only ever move the end back. An earlier end is another timer's.
+    if (now.countsDown && now.baseMs < before.baseMs - 2000) return this
     return copy(chronometer = now.copy(totalMs = maxOf(now.totalMs, before.totalMs)))
 }
 

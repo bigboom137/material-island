@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
@@ -145,7 +146,15 @@ private fun ItemStatus(item: IslandItem, size: Dp) {
                 Picture(item.largeIcon, size, RoundedCornerShape(5.dp))
             item.progress != null || item.indeterminate -> ProgressRing(item, ring)
             item.kind == NoticeKind.CALL -> Waveform(true, Green, Modifier.size(18.dp, 14.dp))
-            item.chronometer != null -> Ring(chronometerFraction(item.chronometer), Amber, ring)
+            item.chronometer != null -> {
+                val left = chronometerFraction(item.chronometer)
+                if (item.chronometer.countsDown && left == 0f) {
+                    Glyph(Icons.Rounded.Alarm, Amber)
+                } else {
+                    Ring(left, Amber, ring)
+                    if (item.chronometer.stoppedAt != null) Icon(Icons.Rounded.Pause, null, Modifier.size(12.dp), Amber)
+                }
+            }
             item.largeIcon != null -> Picture(item.largeIcon, size, CircleShape)
             item.kind == NoticeKind.NAVIGATION -> Glyph(Icons.Rounded.Navigation, item.accentOr(accent))
             else -> Glyph(Icons.Rounded.Notifications, item.accentOr(accent))

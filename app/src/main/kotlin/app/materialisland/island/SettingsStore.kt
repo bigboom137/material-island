@@ -37,6 +37,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             popupSeconds = prefs.getInt("popupSeconds", d.popupSeconds),
             statusSeconds = prefs.getInt("statusSeconds", d.statusSeconds),
             pausedMinutes = prefs.getInt("pausedMinutes", d.pausedMinutes),
+            hidePaused = prefs.getBoolean("hidePaused", d.hidePaused),
             urgentOnly = prefs.getBoolean("urgentOnly", d.urgentOnly),
             // Up to 1.5 both were on by default, and saved without the ".v2" along with any other change.
             hideInLandscape = prefs.getBoolean("hideInLandscape.v2", d.hideInLandscape),
@@ -94,6 +95,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putInt("popupSeconds", s.popupSeconds)
         putInt("statusSeconds", s.statusSeconds)
         putInt("pausedMinutes", s.pausedMinutes)
+        putBoolean("hidePaused", s.hidePaused)
         putBoolean("urgentOnly", s.urgentOnly)
         putBoolean("hideInLandscape.v2", s.hideInLandscape)
         putBoolean("hideInFullscreen.v2", s.hideInFullscreen)

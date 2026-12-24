@@ -116,6 +116,8 @@ data class Chronometer(
     val countsDown: Boolean,
     /** For a count down, how much time there was when it was first seen. */
     val totalMs: Long = 0,
+    /** Wall-clock time at which it was paused; null while it runs. */
+    val stoppedAt: Long? = null,
 )
 
 data class NoticeAction(

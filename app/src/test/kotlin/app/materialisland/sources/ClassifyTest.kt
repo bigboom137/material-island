@@ -36,6 +36,22 @@ class ClassifyTest {
     }
 
     @Test
+    fun `a clock's own count is a timer, ongoing or not`() {
+        assertEquals(NoticeKind.TIMER, classify(NoticeFacts(customCount = true)))
+        assertEquals(NoticeKind.TIMER, classify(NoticeFacts(customCount = true, ongoing = true)))
+        assertNull(classify(NoticeFacts(customCount = true, groupSummary = true)))
+    }
+
+    @Test
+    fun `counts are read from text`() {
+        assertEquals(16_000L, parseCount("00:16"))
+        assertEquals(3_723_000L, parseCount(" 1:02:03 "))
+        assertEquals(-5_000L, parseCount("\u221200:05"))
+        assertEquals(75_000L, parseCount("\u0661:\u0661\u0665"))
+        listOf("Tea", "16", "10:15 AM", "1:2:3", "").forEach { assertNull(it, parseCount(it)) }
+    }
+
+    @Test
     fun `background service notifications are ignored`() {
         assertNull(classify(NoticeFacts(ongoing = true)))
         assertNull(classify(NoticeFacts(category = Notification.CATEGORY_SERVICE)))

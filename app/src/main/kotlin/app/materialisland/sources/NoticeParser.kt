@@ -28,6 +28,8 @@ data class NoticeFacts(
     val hasProgress: Boolean = false,
     val hasChronometer: Boolean = false,
     val promoted: Boolean = false,
+    /** A timer or stopwatch in a layout of its own, which clocks do not always mark as ongoing. */
+    val customCount: Boolean = false,
 )
 
 /** Null means the island ignores it. */
@@ -37,7 +39,7 @@ fun classify(facts: NoticeFacts): NoticeKind? = when {
     facts.category == Notification.CATEGORY_CALL && facts.ongoing -> NoticeKind.CALL
     facts.category == Notification.CATEGORY_NAVIGATION && facts.ongoing -> NoticeKind.NAVIGATION
     facts.hasProgress && facts.ongoing -> NoticeKind.PROGRESS
-    facts.hasChronometer && facts.ongoing -> NoticeKind.TIMER
+    facts.customCount || facts.hasChronometer && facts.ongoing -> NoticeKind.TIMER
     facts.promoted -> NoticeKind.LIVE
     // Persistent "service is running" notifications are noise.
     facts.ongoing || facts.category == Notification.CATEGORY_SERVICE -> null
@@ -47,6 +49,7 @@ fun classify(facts: NoticeFacts): NoticeKind? = when {
 class NoticeParser(private val context: Context) {
     private val iconPx = (32 * context.resources.displayMetrics.density).toInt()
     private val largeIconPx = (56 * context.resources.displayMetrics.density).toInt()
+    private val customCounts = CustomCounts(context)
     private val apps = mutableMapOf<String, Pair<String, Bitmap?>>()
 
     fun parse(sbn: StatusBarNotification, ranking: Ranking?): Notice? {
@@ -55,6 +58,10 @@ class NoticeParser(private val context: Context) {
         val progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val indeterminate = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val showsWhen = n.`when` > 0
+        val hasChronometer = showsWhen && x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val content = content(x)
+        // Looking inside a layout takes a while, so only where there is nothing else to go by.
+        val custom = if (content.title.isBlank() && content.text.isBlank() && !hasChronometer) customCounts.find(sbn) else null
         val kind = classify(
             NoticeFacts(
                 category = n.category,
@@ -63,16 +70,16 @@ class NoticeParser(private val context: Context) {
                 groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
                 hasMediaSession = x.containsKey(Notification.EXTRA_MEDIA_SESSION),
                 hasProgress = progressMax > 0 || indeterminate,
-                hasChronometer = showsWhen && x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false),
+                hasChronometer = hasChronometer,
                 promoted = Build.VERSION.SDK_INT >= 36 &&
                     n.flags and Notification.FLAG_PROMOTED_ONGOING != 0,
+                customCount = custom != null,
             ),
         ) ?: return null
 
         val (appName, appIcon) = apps.getOrPut(sbn.packageName) {
             context.appLabel(sbn.packageName) to context.appIcon(sbn.packageName, iconPx)
         }
-        val content = content(x)
         if (kind == NoticeKind.MESSAGE && content.title.isBlank() && content.text.isBlank()) return null
         val incoming = kind == NoticeKind.CALL && isIncoming(n)
 
@@ -82,7 +89,7 @@ class NoticeParser(private val context: Context) {
             kind = kind,
             appName = appName,
             appIcon = appIcon ?: n.smallIcon?.toBitmapOrNull(context, iconPx),
-            title = content.title.ifBlank { appName },
+            title = content.title.ifBlank { custom?.let { it.text ?: ranking?.channel?.name?.toString() } ?: appName },
             text = content.text,
             largeIcon = (content.icon ?: n.getLargeIcon())?.toBitmapOrNull(context, largeIconPx),
             color = n.color.takeIf { it != Notification.COLOR_DEFAULT },
@@ -93,14 +100,14 @@ class NoticeParser(private val context: Context) {
                 null
             },
             indeterminate = indeterminate,
-            chronometer = if (showsWhen && !incoming && x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) {
+            chronometer = if (hasChronometer && !incoming) {
                 Chronometer(
                     baseMs = n.`when`,
                     countsDown = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false),
                     totalMs = (n.`when` - System.currentTimeMillis()).coerceAtLeast(0),
                 )
             } else {
-                null
+                custom?.chronometer
             },
             shortText = if (Build.VERSION.SDK_INT >= 36) n.shortCriticalText else null,
             actions = actions(n, incoming),

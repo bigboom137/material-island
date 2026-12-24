@@ -173,9 +173,9 @@ fun FatSlider(
 /** Current text of a running count, updated on the second. */
 @Composable
 fun chronometerText(c: Chronometer): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember(c) { mutableLongStateOf(c.stoppedAt ?: System.currentTimeMillis()) }
     LaunchedEffect(c) {
-        while (true) {
+        while (c.stoppedAt == null) {
             now = System.currentTimeMillis()
             val elapsed = if (c.countsDown) c.baseMs - now else now - c.baseMs
             val intoSecond = Math.floorMod(elapsed, 1000L)
@@ -194,9 +194,9 @@ fun chronometerText(c: Chronometer): String {
  */
 @Composable
 fun chronometerFraction(c: Chronometer): Float {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember(c) { mutableLongStateOf(c.stoppedAt ?: System.currentTimeMillis()) }
     LaunchedEffect(c) {
-        while (true) {
+        while (c.stoppedAt == null) {
             now = System.currentTimeMillis()
             delay(200)
         }

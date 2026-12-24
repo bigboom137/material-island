@@ -97,7 +97,10 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
     Section("Activities") {
         SwitchRow("Music and video", s.media, icon = Icons.Rounded.MusicNote) { update { copy(media = it) } }
         if (s.media) {
-            SliderRow("Paused music stays for", s.pausedMinutes, 1..15, "min") { update { copy(pausedMinutes = it) } }
+            SwitchRow("Hide when paused", s.hidePaused, "An open card stays until you close it") { update { copy(hidePaused = it) } }
+            if (!s.hidePaused) {
+                SliderRow("Paused music stays for", s.pausedMinutes, 1..15, "min") { update { copy(pausedMinutes = it) } }
+            }
         }
         SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
         SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
