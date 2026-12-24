@@ -386,7 +386,8 @@ class IslandOverlay(private val context: Context) {
                 return false
             }
             // Meant for what is below, and only here because the system was slow to let it through.
-            if (guestTouching && touchParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+            // A finger has a device. It may be pressing Stop.
+            if (event.deviceId < 0 && guestTouching && touchParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) CloudiveLink.caught()
                 return true
             }
