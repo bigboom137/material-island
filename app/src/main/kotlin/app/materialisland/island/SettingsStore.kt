@@ -38,8 +38,9 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             statusSeconds = prefs.getInt("statusSeconds", d.statusSeconds),
             pausedMinutes = prefs.getInt("pausedMinutes", d.pausedMinutes),
             urgentOnly = prefs.getBoolean("urgentOnly", d.urgentOnly),
-            hideInLandscape = prefs.getBoolean("hideInLandscape", d.hideInLandscape),
-            hideInFullscreen = prefs.getBoolean("hideInFullscreen", d.hideInFullscreen),
+            // Up to 1.5 both were on by default, and saved without the ".v2" along with any other change.
+            hideInLandscape = prefs.getBoolean("hideInLandscape.v2", d.hideInLandscape),
+            hideInFullscreen = prefs.getBoolean("hideInFullscreen.v2", d.hideInFullscreen),
             hideForOpenApp = prefs.getBoolean("hideForOpenApp", d.hideForOpenApp),
             showOnLockScreen = prefs.getBoolean("showOnLockScreen", d.showOnLockScreen),
             media = prefs.getBoolean("media", d.media),
@@ -94,8 +95,8 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putInt("statusSeconds", s.statusSeconds)
         putInt("pausedMinutes", s.pausedMinutes)
         putBoolean("urgentOnly", s.urgentOnly)
-        putBoolean("hideInLandscape", s.hideInLandscape)
-        putBoolean("hideInFullscreen", s.hideInFullscreen)
+        putBoolean("hideInLandscape.v2", s.hideInLandscape)
+        putBoolean("hideInFullscreen.v2", s.hideInFullscreen)
         putBoolean("hideForOpenApp", s.hideForOpenApp)
         putBoolean("showOnLockScreen", s.showOnLockScreen)
         putBoolean("media", s.media)

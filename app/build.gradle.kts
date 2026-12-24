@@ -11,8 +11,8 @@ android {
         applicationId = "app.materialisland"
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "1.6"
     }
 
     buildTypes {

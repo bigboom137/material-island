@@ -94,7 +94,9 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
     if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
     if (flash != null) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
-    return if (settings.cameraTakesTouches) Presentation.Idle else Presentation.Hidden
+    // In a sideways video or game the camera is elsewhere, and what is here is the app's to be touched.
+    val overApp = device.landscape && device.fullscreen && !device.locked
+    return if (settings.cameraTakesTouches && !overApp) Presentation.Idle else Presentation.Hidden
 }
 
 /** Whether [item] is in view, or would be if it were live, once nothing is open or passing through. */

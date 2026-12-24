@@ -190,10 +190,24 @@ class IslandStateTest {
     }
 
     @Test
-    fun `only ringing calls break into full screen and landscape`() {
-        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(fullscreen = true) }.shown())
-        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(landscape = true) }.shown())
-        assertEquals(Presentation.Expanded(ringing), stateOf(ringing).on { copy(fullscreen = true) }.shown())
+    fun `the island stays in full screen and landscape`() {
+        assertEquals(Presentation.Compact(timer, null), stateOf(timer).on { copy(fullscreen = true) }.shown())
+        assertEquals(Presentation.Compact(timer, null), stateOf(timer).on { copy(landscape = true, fullscreen = true) }.shown())
+    }
+
+    @Test
+    fun `only ringing calls break into full screen and landscape when it hides there`() {
+        val away = settings.copy(hideInFullscreen = true, hideInLandscape = true)
+        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(fullscreen = true) }.shown(away))
+        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(landscape = true) }.shown(away))
+        assertEquals(Presentation.Expanded(ringing), stateOf(ringing).on { copy(fullscreen = true) }.shown(away))
+    }
+
+    @Test
+    fun `an empty island takes no touches from a sideways video or game`() {
+        assertEquals(Presentation.Hidden, IslandState().on { copy(landscape = true, fullscreen = true) }.shown())
+        assertEquals(Presentation.Idle, IslandState().on { copy(landscape = true) }.shown())
+        assertEquals(Presentation.Idle, IslandState().on { copy(fullscreen = true) }.shown())
     }
 
     @Test
@@ -280,8 +294,8 @@ class IslandStateTest {
     fun `there is no room for Cloudive where the island does not go`() {
         val state = stateOf(task)
         assertFalse(state.on { copy(locked = true) }.hasRoom())
-        assertFalse(state.on { copy(landscape = true) }.hasRoom())
-        assertFalse(state.on { copy(fullscreen = true) }.hasRoom())
+        assertFalse(state.on { copy(landscape = true) }.hasRoom(settings.copy(hideInLandscape = true)))
+        assertFalse(state.on { copy(fullscreen = true) }.hasRoom(settings.copy(hideInFullscreen = true)))
         assertFalse(state.on { copy(foregroundPkg = "game") }.hasRoom(settings.copy(hiddenInApps = setOf("game"))))
         assertFalse(state.hasRoom(settings.copy(cloudive = false)))
         assertFalse(state.hasRoom(settings.copy(mutedApps = setOf(CloudiveTask.PKG))))

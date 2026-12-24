@@ -29,8 +29,8 @@ data class IslandSettings(
     val pausedMinutes: Int = 2,
     val urgentOnly: Boolean = true,
 
-    val hideInLandscape: Boolean = true,
-    val hideInFullscreen: Boolean = true,
+    val hideInLandscape: Boolean = false,
+    val hideInFullscreen: Boolean = false,
     val hideForOpenApp: Boolean = true,
     val showOnLockScreen: Boolean = true,
 

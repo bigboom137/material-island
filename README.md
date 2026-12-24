@@ -20,7 +20,7 @@ Closed, the island is only as wide as it has to be: the app's icon on one side o
 
 When two activities are running, the second one sits in a small bubble next to the pill. Tap the bubble to expand it, or swipe the pill sideways to switch between them.
 
-Each type can be switched off. Under Apps, you can hide the island while chosen apps are open, or keep everything from chosen apps off it. By default the island hides in landscape, in full screen, and for whatever the open app already shows. Incoming calls still appear.
+Each type can be switched off. Under Apps, you can hide the island while chosen apps are open, or keep everything from chosen apps off it. By default the island hides whatever the open app already shows, such as its own music. Under "When to hide" you can also keep it away in full screen and in landscape. Incoming calls still appear.
 
 ## Gestures
 
@@ -96,7 +96,7 @@ There is no `INTERNET` permission, so the app cannot open network connections. I
   adb shell settings put global heads_up_notifications_enabled 0  # 1 restores it
   ```
 
-- **Full screen:** the island can take about a second to notice full screen, because Android does not announce it to the overlay and the app has to poll.
+- **Full screen:** if you hide the island there, it can take about a second to notice, because Android does not announce it to the overlay and the app has to poll.
 - **Headphone battery:** many headphones report one level for both sides, and some report none. Android keeps the separate levels for each earbud and the case to itself. Reading the level uses a call outside the public Android API, which a future version could close.
 - **Screen readers:** TalkBack reads the island as one item, with its buttons offered as actions. Replies cannot be started that way; open the app instead.
 
