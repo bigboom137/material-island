@@ -53,14 +53,16 @@ It can also close by itself after a while without a touch.
 
 ## Install
 
-You need JDK 17 or newer, Android SDK platform 37, and a phone with Android 11 or newer.
+On a phone with Android 11 or newer, download the APK from the [latest release](https://github.com/bigboom137/material-island/releases/latest) and open it.
+
+To build it yourself, you need JDK 17 or newer and Android SDK platform 37.
 
 ```sh
 ./gradlew :app:assembleRelease
 adb install app/build/outputs/apk/release/app-release.apk
 ```
 
-The release build is signed with your local debug key; use your own before sharing it. `assembleDebug` works too, but its animations are noticeably less smooth.
+This build is signed with your computer's debug key. The published ones have a key of their own, so uninstall one before installing the other. `scripts/sign-release.sh` makes the published kind, for whoever has that key. `assembleDebug` works too, but its animations are noticeably less smooth.
 
 Then open the app. Setup starts by lining the island up:
 
@@ -111,3 +113,7 @@ Code is in `app/src/main/kotlin/app/materialisland`:
 - `ui`: first-time setup and the settings app.
 
 The overlay uses two windows. The canvas draws everything; it is full width, never resizes and ignores touches, so animations do not reallocate its surface. An invisible touch window follows the island's bounds and passes touches to the canvas, so the area around the island stays usable.
+
+## License
+
+[MIT](LICENSE)
