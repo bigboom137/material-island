@@ -67,6 +67,12 @@
                 android:resource="@xml/accessibility_service" />
         </service>
 
+        <!-- Checks who is asking with every message, because a permission cannot name one app. -->
+        <service
+            android:name=".service.CloudiveLink"
+            android:exported="true"
+            tools:ignore="ExportedService" />
+
         <service
             android:name=".service.NotificationService"
             android:exported="false"

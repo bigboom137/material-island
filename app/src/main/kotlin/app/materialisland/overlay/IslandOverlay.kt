@@ -2,8 +2,14 @@ package app.materialisland.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -36,6 +42,7 @@ import app.materialisland.island.IslandState
 import app.materialisland.island.Presentation
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.present
+import app.materialisland.service.CloudiveLink
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -161,6 +168,8 @@ class IslandOverlay(private val context: Context) {
 
     fun detach() {
         scope.cancel()
+        main.removeCallbacks(comeBack)
+        main.removeCallbacks(takeTouches)
         windows.removeViewImmediate(touch)
         windows.removeViewImmediate(canvas)
         owner.stop()
@@ -182,6 +191,75 @@ class IslandOverlay(private val context: Context) {
                     delay(850)
                 }
             }
+    }
+
+    // Making room for Cloudive.
+
+    private val main = Handler(Looper.getMainLooper())
+    private val comeBack = Runnable { setAway(false) }
+    private val takeTouches = Runnable { letThrough(null) }
+
+    /** Cloudive is touching the screen, or did a moment ago, so a touch next to the island may not be the user's. */
+    private var guestTouching = false
+    private var guestTouchedAt = 0L
+
+    /** Clears the island off the screen for a screenshot. It never stays away for long, whatever Cloudive does. */
+    fun setAway(away: Boolean) {
+        canvas.blank = away
+        main.removeCallbacks(comeBack)
+        if (away) main.postDelayed(comeBack, 5_000)
+    }
+
+    /**
+     * Lets touches in [area] through to the app below until this is called with null.
+     * Returns whether anything had to change for that.
+     */
+    fun letThrough(area: Rect?): Boolean {
+        main.removeCallbacks(takeTouches)
+        if (area == null) {
+            if (guestTouching) guestTouchedAt = SystemClock.uptimeMillis()
+            guestTouching = false
+        } else {
+            guestTouching = true
+            main.postDelayed(takeTouches, 10_000)
+        }
+        val slack = (12 * context.resources.displayMetrics.density).toInt()
+        val inTheWay = area != null && touch.visibility == View.VISIBLE &&
+            Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).apply { inset(-slack, -slack) }.let { Rect.intersects(it, area) }
+        val flag = LayoutParams.FLAG_NOT_TOUCHABLE
+        val flags = if (inTheWay) touchParams.flags or flag else touchParams.flags and flag.inv()
+        if (flags == touchParams.flags) return false
+        touchParams.flags = flags
+        if (touch.isAttachedToWindow) windows.updateViewLayout(touch, touchParams)
+        return true
+    }
+
+    /** Runs [then] once the island has been drawn as it now is. */
+    fun afterDrawn(then: () -> Unit) {
+        val run = inTime(then)
+        canvas.viewTreeObserver.registerFrameCommitCallback { main.post(run) }
+        canvas.invalidate()
+    }
+
+    /** Runs [then] once the system has been told about a change to the touch window. */
+    fun afterLayout(then: () -> Unit) {
+        val run = inTime(then)
+        val frames = Choreographer.getInstance()
+        // The first comes before the views are laid out, and the second after.
+        frames.postFrameCallback { frames.postFrameCallback { run.run() } }
+    }
+
+    /** Runs [then] only once, and in a second at the latest: no frames come while the screen is off. */
+    private fun inTime(then: () -> Unit): Runnable {
+        var pending = true
+        val run = Runnable {
+            if (pending) {
+                pending = false
+                then()
+            }
+        }
+        main.postDelayed(run, 1_000)
+        return run
     }
 
     private fun fitTouchWindow(b: IntRect) {
@@ -212,6 +290,17 @@ class IslandOverlay(private val context: Context) {
     private inner class CanvasView(context: Context) : FrameLayout(context) {
         init {
             acceptFocus(false)
+        }
+
+        /** Draws nothing, while everything on it goes on as it was. */
+        var blank = false
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            if (!blank) super.dispatchDraw(canvas)
         }
 
         /** Without this, any hardware key press highlights the island. */
@@ -260,6 +349,11 @@ class IslandOverlay(private val context: Context) {
         private var shown: Presentation = Presentation.Hidden
         private var downY = 0f
 
+        init {
+            // Otherwise a hardware key shows where it is.
+            defaultFocusHighlightEnabled = false
+        }
+
         /**
          * Screen readers skip windows that take no touches, so they never see the canvas. This view
          * speaks for it: one description, and an action for each thing the island offers.
@@ -278,10 +372,17 @@ class IslandOverlay(private val context: Context) {
         @SuppressLint("ClickableViewAccessibility") // Clicks from services arrive through the listener above.
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                if (guestTouching || event.eventTime - guestTouchedAt < 500) return false
                 // Keyboard touches count as outside too. While typing, losing focus is what closes us.
                 if (!typing && Island.state.value.open != IslandState.Open.NONE) Island.collapse()
                 return false
             }
+            // Meant for what is below, and only here because the system was slow to let it through.
+            if (guestTouching && touchParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) CloudiveLink.caught()
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) CloudiveLink.touched()
             // This window moves during a gesture, so only the raw position can be trusted.
             canvas.getLocationOnScreen(canvasOrigin)
             val forwarded = MotionEvent.obtain(event)

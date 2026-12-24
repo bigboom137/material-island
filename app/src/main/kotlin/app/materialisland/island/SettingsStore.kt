@@ -51,6 +51,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             battery = prefs.getBoolean("battery", d.battery),
             sound = prefs.getBoolean("sound", d.sound),
             torch = prefs.getBoolean("torch", d.torch),
+            cloudive = prefs.getBoolean("cloudive", d.cloudive),
             unlock = prefs.getBoolean("unlock", d.unlock),
             mutedApps = prefs.getStringSet("mutedApps", null)?.toSet() ?: d.mutedApps,
             hiddenInApps = prefs.getStringSet("hiddenInApps", null)?.toSet() ?: d.hiddenInApps,
@@ -95,6 +96,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putBoolean("battery", s.battery)
         putBoolean("sound", s.sound)
         putBoolean("torch", s.torch)
+        putBoolean("cloudive", s.cloudive)
         putBoolean("unlock", s.unlock)
         putStringSet("mutedApps", s.mutedApps)
         putStringSet("hiddenInApps", s.hiddenInApps)

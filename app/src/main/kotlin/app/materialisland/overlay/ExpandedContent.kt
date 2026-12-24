@@ -1,5 +1,6 @@
 package app.materialisland.overlay
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.MusicNote
@@ -74,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.materialisland.island.CloudiveTask
 import app.materialisland.island.Island
 import app.materialisland.island.LiveItem
 import app.materialisland.island.Media
@@ -82,6 +85,7 @@ import app.materialisland.island.NoticeAction
 import app.materialisland.island.NoticeKind
 import app.materialisland.island.Presentation
 import app.materialisland.island.Torch
+import app.materialisland.service.CloudiveLink
 import app.materialisland.service.NotificationService
 import app.materialisland.sources.TorchControl
 
@@ -110,6 +114,11 @@ fun Presentation.glowColor(): Color {
     val item = (this as? Presentation.Expanded)?.item
     return when {
         item is Media -> item.accentOr(accent)
+        item is CloudiveTask -> when (item.phase) {
+            CloudiveTask.Phase.PAUSED, CloudiveTask.Phase.YOUR_TURN -> Amber
+            CloudiveTask.Phase.DONE -> Green
+            else -> Sky
+        }
         item !is Notice || item.kind == NoticeKind.MESSAGE -> accent.copy(alpha = 0f)
         item.kind == NoticeKind.CALL -> Green
         item.kind == NoticeKind.TIMER -> Amber
@@ -139,6 +148,7 @@ fun ExpandedContent(item: LiveItem, onTyping: (Boolean) -> Unit) {
         is Media -> ExpandedMedia(item)
         is Notice -> ExpandedNotice(item, onTyping)
         is Torch -> ExpandedTorch(item)
+        is CloudiveTask -> ExpandedCloudive(item)
     }
 }
 
@@ -431,6 +441,76 @@ private fun ExpandedTorch(torch: Torch) {
             }
         }
     }
+}
+
+@Composable
+private fun ExpandedCloudive(task: CloudiveTask) {
+    val colors = LocalIslandColors.current
+    val phase = task.phase
+    val width = openWidth()
+    Column(Modifier.width(width)) {
+        CameraRow(
+            width,
+            lead = { Caption("Cloudive") },
+            trail = {
+                if (phase == CloudiveTask.Phase.LISTENING) Waveform(task.speaking, Sky, Modifier.size(20.dp, 16.dp))
+            },
+        )
+        Column(Modifier.padding(OpenPadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (task.icon != null) {
+                    Picture(task.icon, 56.dp, CircleShape)
+                } else {
+                    Badge(56.dp, colors.raised) { Icon(Icons.Rounded.Cloud, null, tint = Sky) }
+                }
+                // It says something new every few seconds, too often to jump from one to the next.
+                Crossfade(task.text, Modifier.weight(1f), label = "status") { text ->
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.content,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (phase == CloudiveTask.Phase.THINKING || phase == CloudiveTask.Phase.ACTING) {
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = Sky, trackColor = colors.raised)
+            }
+            if (phase != CloudiveTask.Phase.DONE) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton("Stop", Modifier.weight(1f), Red, Color(0xFF410002)) { CloudiveLink.stop() }
+                    if (task.canCarryOn) {
+                        TextButton("Carry on", Modifier.weight(1f), Sky, Color(0xFF00344F)) { CloudiveLink.carryOn() }
+                    }
+                    TextButton(if (phase == CloudiveTask.Phase.LISTENING) "Type" else "Message", Modifier.weight(1f)) {
+                        Island.collapse()
+                        CloudiveLink.ask()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextButton(
+    text: String,
+    modifier: Modifier,
+    container: Color = LocalIslandColors.current.raised,
+    content: Color = LocalIslandColors.current.content,
+    onClick: () -> Unit,
+) = MorphButton(onClick, text, modifier.height(48.dp), container, content) {
+    Text(
+        text,
+        Modifier.padding(horizontal = 10.dp),
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

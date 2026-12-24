@@ -49,6 +49,8 @@ data class IslandSettings(
     val battery: Boolean = true,
     val sound: Boolean = true,
     val torch: Boolean = true,
+    /** What Cloudive is doing, and its button in the quick panel. */
+    val cloudive: Boolean = true,
     val unlock: Boolean = false,
 
     /** Packages whose notifications never reach the island. */
@@ -76,6 +78,7 @@ data class IslandSettings(
             else -> liveUpdates
         }
         is Torch -> torch
+        is CloudiveTask -> cloudive && item.pkg !in mutedApps
         is SystemEvent -> when (item.kind) {
             SystemEvent.Kind.CHARGING, SystemEvent.Kind.UNPLUGGED, SystemEvent.Kind.BATTERY_LOW -> battery
             SystemEvent.Kind.UNLOCKED -> unlock

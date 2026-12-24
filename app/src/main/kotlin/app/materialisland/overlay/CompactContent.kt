@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DoNotDisturbOff
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Download
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.RingVolume
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.materialisland.island.CloudiveTask
 import app.materialisland.island.IslandItem
 import app.materialisland.island.LiveItem
 import app.materialisland.island.Media
@@ -58,6 +61,7 @@ import app.materialisland.sources.HEADPHONES_LOW
 val Green = Color(0xFF5BD778)
 val Red = Color(0xFFFF6B62)
 val Amber = Color(0xFFFFC04A)
+val Sky = Color(0xFF5CC4FA)
 
 @Composable
 fun IdleContent() {
@@ -99,6 +103,7 @@ private fun ItemIcon(item: IslandItem, size: Dp) {
     val appIcon = when (item) {
         is Media -> item.appIcon ?: item.art
         is Notice -> item.appIcon
+        is CloudiveTask -> item.icon
         else -> null
     }
     if (appIcon != null) return Picture(appIcon, size, CircleShape)
@@ -112,6 +117,7 @@ private fun ItemIcon(item: IslandItem, size: Dp) {
             NoticeKind.LIVE, NoticeKind.MESSAGE -> Glyph(Icons.Rounded.Notifications, accent)
         }
         is Torch -> Glyph(Icons.Rounded.FlashlightOn, Amber)
+        is CloudiveTask -> Glyph(Icons.Rounded.Cloud, Sky)
         is SystemEvent -> item.look().let { (icon, tint) -> Glyph(icon, tint) }
     }
 }
@@ -143,6 +149,13 @@ private fun ItemStatus(item: IslandItem, size: Dp) {
             item.largeIcon != null -> Picture(item.largeIcon, size, CircleShape)
             item.kind == NoticeKind.NAVIGATION -> Glyph(Icons.Rounded.Navigation, item.accentOr(accent))
             else -> Glyph(Icons.Rounded.Notifications, item.accentOr(accent))
+        }
+        is CloudiveTask -> when (item.phase) {
+            CloudiveTask.Phase.THINKING, CloudiveTask.Phase.ACTING -> Ring(null, Sky, ring)
+            CloudiveTask.Phase.PAUSED -> Glyph(Icons.Rounded.Pause, Amber)
+            CloudiveTask.Phase.YOUR_TURN -> Glyph(Icons.Rounded.TouchApp, Amber)
+            CloudiveTask.Phase.LISTENING -> Waveform(item.speaking, Sky, Modifier.size(18.dp, 14.dp))
+            CloudiveTask.Phase.DONE -> Glyph(Icons.Rounded.Check, Green)
         }
         is Torch -> Ring(item.level.toFloat() / item.maxLevel, Amber, ring)
         is SystemEvent -> {

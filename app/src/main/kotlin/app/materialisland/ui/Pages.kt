@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MusicNote
@@ -55,6 +56,7 @@ import app.materialisland.island.TapAction
 import app.materialisland.overlay.AppTheme
 import app.materialisland.overlay.Waveform
 import app.materialisland.overlay.islandColors
+import app.materialisland.service.CloudiveLink
 import app.materialisland.sources.appLabel
 
 @Composable
@@ -101,6 +103,11 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
         SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
         SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
             update { copy(liveUpdates = it) }
+        }
+        if (remember { CloudiveLink.isInstalled(context) }) {
+            SwitchRow("Cloudive", s.cloudive, "What it is doing, and a button for it in the quick panel", Icons.Rounded.Cloud) {
+                update { copy(cloudive = it) }
+            }
         }
     }
     Section("Messages") {

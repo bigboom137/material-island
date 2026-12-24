@@ -1,6 +1,7 @@
 package app.materialisland.island
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -247,5 +248,58 @@ class IslandStateTest {
         assertEquals(Presentation.Idle, stateOf(timer).shown(settings.copy(liveUpdates = false)))
         assertEquals(Presentation.Idle, stateOf(timer).shown(settings.copy(mutedApps = setOf("timer"))))
         assertEquals(Presentation.Idle, IslandState().withFlash(charging).shown(settings.copy(battery = false)))
+    }
+
+    private val task = CloudiveTask(CloudiveTask.Phase.ACTING, "Opening Settings")
+    private fun IslandState.hasRoom(s: IslandSettings = settings) = hasRoomFor(task, this, s)
+
+    @Test
+    fun `Cloudive leads over everything but calls`() {
+        assertEquals(Presentation.Compact(task, timer), stateOf(task, timer, download).shown())
+        assertEquals(ringing, (stateOf(task, ringing).shown() as Presentation.Expanded).item)
+        val call = ringing.copy(incomingCall = false)
+        assertEquals(Presentation.Compact(call, task), stateOf(task, call, timer).shown())
+    }
+
+    @Test
+    fun `there is room for Cloudive before it has anything to show`() {
+        assertTrue(IslandState().hasRoom())
+        assertTrue(IslandState().hasRoom(settings.copy(panelFromCamera = false)))
+        assertTrue(stateOf(timer, download, ringing).hasRoom())
+    }
+
+    @Test
+    fun `something passing through or open does not take the room away`() {
+        assertTrue(stateOf(task).withFlash(message).hasRoom())
+        assertTrue(stateOf(task).copy(open = IslandState.Open.PANEL).hasRoom())
+        assertTrue(stateOf(task, download).copy(open = IslandState.Open.ITEM, selected = "download").hasRoom())
+    }
+
+    @Test
+    fun `there is no room for Cloudive where the island does not go`() {
+        val state = stateOf(task)
+        assertFalse(state.on { copy(locked = true) }.hasRoom())
+        assertFalse(state.on { copy(landscape = true) }.hasRoom())
+        assertFalse(state.on { copy(fullscreen = true) }.hasRoom())
+        assertFalse(state.on { copy(foregroundPkg = "game") }.hasRoom(settings.copy(hiddenInApps = setOf("game"))))
+        assertFalse(state.hasRoom(settings.copy(cloudive = false)))
+        assertFalse(state.hasRoom(settings.copy(mutedApps = setOf(CloudiveTask.PKG))))
+        assertFalse(state.hasRoom(settings.copy(enabled = false)))
+        assertFalse(state.dismissing(task.key).hasRoom())
+    }
+
+    @Test
+    fun `Cloudive gets another chance with its next task, and shows over its own settings`() {
+        assertTrue(stateOf(task).dismissing(task.key).withoutLive(task.key).hasRoom())
+        assertTrue(stateOf(task).on { copy(foregroundPkg = CloudiveTask.PKG) }.hasRoom())
+    }
+
+    @Test
+    fun `being the third thing on the island is not being in view`() {
+        val state = stateOf(task, timer, navigation).copy(selected = "nav")
+        assertEquals(Presentation.Compact(navigation, task), state.shown())
+        assertTrue(state.hasRoom())
+        val call = ringing.copy(incomingCall = false)
+        assertFalse(stateOf(task, timer, call).copy(selected = "timer").hasRoom())
     }
 }

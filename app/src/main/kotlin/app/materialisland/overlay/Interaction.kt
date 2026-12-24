@@ -1,6 +1,7 @@
 package app.materialisland.overlay
 
 import android.content.Context
+import app.materialisland.island.CloudiveTask
 import app.materialisland.island.HoldAction
 import app.materialisland.island.Island
 import app.materialisland.island.IslandItem
@@ -12,6 +13,7 @@ import app.materialisland.island.Presentation
 import app.materialisland.island.SystemEvent
 import app.materialisland.island.TapAction
 import app.materialisland.island.Torch
+import app.materialisland.service.CloudiveLink
 import app.materialisland.service.NotificationService
 import app.materialisland.sources.TorchControl
 
@@ -60,6 +62,7 @@ private fun openItem(item: IslandItem) {
     when (item) {
         is Media -> item.controls.open()
         is Notice -> NotificationService.open(item)
+        is CloudiveTask -> CloudiveLink.ask()
         else -> Unit
     }
     Island.collapse()
@@ -78,6 +81,7 @@ private fun IslandItem.spokenText(): String = when (this) {
     is Media -> "$title, $artist, ${if (playing) "playing" else "paused"}"
     is Notice -> "$appName. $title. $text"
     is Torch -> "Flashlight on"
+    is CloudiveTask -> "Cloudive. $text"
     is SystemEvent -> "$label $value"
 }
 
@@ -98,6 +102,11 @@ fun Presentation.spokenActions(context: Context): List<Pair<String, () -> Unit>>
             }
             is Notice -> item.actions.filter { it.reply == null }.forEach { action ->
                 add(action.title to { NotificationService.run(context, action) })
+            }
+            is CloudiveTask -> {
+                if (item.phase != CloudiveTask.Phase.DONE) add("Stop" to { CloudiveLink.stop() })
+                if (item.canCarryOn) add("Carry on" to { CloudiveLink.carryOn() })
+                add("Send a message" to { CloudiveLink.ask() })
             }
             is Torch -> add("Turn off" to { TorchControl(context).set(false) })
             else -> Unit

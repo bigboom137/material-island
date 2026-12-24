@@ -140,6 +140,31 @@ data class Torch(val level: Int, val maxLevel: Int) : LiveItem {
     }
 }
 
+/** What Cloudive, the app in which an AI works the phone, is doing right now. */
+data class CloudiveTask(
+    val phase: Phase,
+    val text: String = "",
+    /** Whether it hears someone, while [Phase.LISTENING]. */
+    val speaking: Boolean = false,
+    val icon: Bitmap? = null,
+) : LiveItem {
+    override val key get() = KEY
+    override val pkg get() = PKG
+
+    /** Only calls come before it: a way to stop it should never be far. */
+    override val priority get() = 80
+
+    /** The user took over the phone, and it goes on when they say so. */
+    val canCarryOn get() = phase == Phase.PAUSED
+
+    enum class Phase { THINKING, ACTING, PAUSED, YOUR_TURN, LISTENING, DONE }
+
+    companion object {
+        const val KEY = "cloudive"
+        const val PKG = "app.cloudive.android"
+    }
+}
+
 /** A short confirmation that something about the phone changed. */
 data class SystemEvent(
     val kind: Kind,

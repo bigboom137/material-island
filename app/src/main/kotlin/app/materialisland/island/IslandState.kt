@@ -52,10 +52,12 @@ fun visibleLive(state: IslandState, settings: IslandSettings): List<LiveItem> {
     val device = state.device
     return state.live
         .filter { settings.allows(it) && it.key !in state.dismissed }
+        // It says what someone asked for, and works on nothing while the phone is locked.
+        .filterNot { device.locked && it is CloudiveTask }
         .filterNot { item ->
             // The open app already shows its own media and progress. A ringing call still matters.
             settings.hideForOpenApp && !device.locked && item.pkg != null &&
-                item.pkg == device.foregroundPkg && !(item is Notice && item.incomingCall)
+                item.pkg == device.foregroundPkg && !(item is Notice && item.incomingCall) && item !is CloudiveTask
         }
         .byImportance()
         .mapNotNull { if (device.locked && it is Notice) it.whileLocked() else it }
@@ -93,6 +95,13 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
     if (flash != null) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
     return if (settings.panelFromCamera) Presentation.Idle else Presentation.Hidden
+}
+
+/** Whether [item] is in view, or would be if it were live, once nothing is open or passing through. */
+fun hasRoomFor(item: LiveItem, state: IslandState, settings: IslandSettings): Boolean {
+    val calm = state.copy(flash = null, open = IslandState.Open.NONE)
+    val shown = present(if (calm.live.any { it.key == item.key }) calm else calm.withLive(item), settings)
+    return shown is Presentation.Compact && (shown.item.key == item.key || shown.second?.key == item.key)
 }
 
 // Transitions. Each returns the next state and has no side effects.

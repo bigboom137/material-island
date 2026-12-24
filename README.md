@@ -14,6 +14,7 @@ Closed, the island is only as wide as it has to be: the app's icon on one side o
 - **Calls:** caller, answer and decline, call time and hang up.
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
 - **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
+- **Cloudive:** if you use [Cloudive](https://github.com/bigboom137/cloudive), the app in which an AI works your phone, its status appears here instead of in its own strip at the top. Expand it to stop it, let it carry on, or send it a message. Only calls come before it.
 - **Phone status:** charging and low battery, silent and vibrate, Do Not Disturb, headphones, flashlight and, if turned on, unlocking.
 - **Headphone battery:** a ring when Bluetooth headphones connect and when they drop to 20%, and the number in the quick panel. Needs the Nearby devices permission, under "What it shows".
 
@@ -42,6 +43,7 @@ You choose what is in it, under Quick panel in the settings:
 - **Buttons:** up to eight, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps and the power menu.
 - **Sliders:** media, ring and alarm volume, and brightness.
 - **Apps:** up to ten.
+- **Cloudive:** while it is turned on, a button to ask it something and one to talk to it.
 - **Beside the camera:** a title, the time or the date, and the phone's battery.
 
 It can also close by itself after a while without a touch.
@@ -77,6 +79,8 @@ On Android 13 and newer, these switches can be greyed out for sideloaded apps. T
 - **Do Not Disturb access (`ACCESS_NOTIFICATION_POLICY`):** only for the Do Not Disturb button. Notification access already includes it. Since Android 15, an app can't end a Do Not Disturb it didn't start, so the button then opens Android's own page.
 - **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider and the auto-rotate and adaptive brightness buttons. Using the slider turns off adaptive brightness.
 
+- **Cloudive:** the island takes messages from Cloudive only, and only while it is on in Accessibility settings. They say what it is doing, and when to step aside so that the island is not in the AI's screenshots or under its touches. The only things that go back are whether the island has room, that it was touched, and which of Cloudive's buttons you tapped. Cloudive's questions, such as before buying something, are always answered in Cloudive itself.
+
 There is no `INTERNET` permission, so the app cannot open network connections. It saves only its own settings, which Android may include in your device backup. On the lock screen, notifications follow your Android setting for sensitive content, except calls, which always show the caller.
 
 ## Known limits
@@ -99,7 +103,7 @@ Code is in `app/src/main/kotlin/app/materialisland`:
 
 - `island`: state, priorities and settings. `present()` in `IslandState.kt` decides what to show.
 - `sources`: turns notifications, media sessions and phone events into island items.
-- `service`: the accessibility service that hosts the overlay, and the notification listener.
+- `service`: the accessibility service that hosts the overlay, the notification listener, and the link with Cloudive (its other half is `IslandLink.cs` there).
 - `overlay`: the two windows, placement around the camera, gestures and all island content.
 - `ui`: first-time setup and the settings app.
 

@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * status bar and lock screen; beyond that it is only used to learn which app is in front.
  */
 class IslandService : AccessibilityService() {
-    private var overlay: IslandOverlay? = null
     private var system: SystemSource? = null
 
     private val screen = object : BroadcastReceiver() {
@@ -104,6 +103,10 @@ class IslandService : AccessibilityService() {
     }
 
     companion object {
+        /** What is on the screen, while the service is on. */
+        internal var overlay: IslandOverlay? = null
+            private set
+
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
     }

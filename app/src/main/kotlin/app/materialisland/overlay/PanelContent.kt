@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +70,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialisland.island.CloudiveTask
 import app.materialisland.island.Island
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.IslandState
@@ -76,6 +80,7 @@ import app.materialisland.island.PanelTop
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.Torch
 import app.materialisland.island.panelColumns
+import app.materialisland.service.CloudiveLink
 import app.materialisland.sources.HEADPHONES_LOW
 import app.materialisland.sources.PanelActions
 import app.materialisland.sources.allowed
@@ -98,7 +103,7 @@ fun panelHeightDp(s: IslandSettings, fontScale: Float): Int {
     val buttons = rows(s.panelButtons.size, panelColumns(s.panelButtons.size)) * (66 + if (s.panelButtonNames) text else 0f)
     val apps = rows(s.shortcuts.size, APPS_PER_ROW) * (66 + if (s.shortcutNames) text else 0f)
     // The rest is the island's own place on the screen, the camera row, the padding and the shadow.
-    return (180 + s.panelSliders.size * 66 + buttons + apps).roundToInt()
+    return (180 + s.panelSliders.size * 66 + buttons + apps + if (s.cloudive) 66 else 0).roundToInt()
 }
 
 /** Volume, brightness, buttons and the user's own apps. Which ones is up to the settings. */
@@ -172,6 +177,8 @@ fun PanelContent() {
                 }
             }
             Buttons(settings, actions, torchOn = state.live.any { it is Torch }, tick)
+            val cloudive by CloudiveLink.connected.collectAsStateWithLifecycle()
+            if (cloudive && settings.cloudive) AskCloudive()
             Apps(settings)
         }
     }
@@ -224,6 +231,27 @@ private fun Buttons(settings: IslandSettings, actions: PanelActions, torchOn: Bo
                 }
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun AskCloudive() {
+    val context = LocalContext.current
+    val icon = remember { context.appIcon(CloudiveTask.PKG, 96) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MorphButton({ Island.collapse(); CloudiveLink.ask() }, "Ask Cloudive", Modifier.weight(1f)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) Picture(icon, 32.dp, CircleShape)
+                Text("Ask Cloudive", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        MorphButton({ Island.collapse(); CloudiveLink.listen() }, "Talk to Cloudive", Modifier.width(72.dp)) {
+            Icon(Icons.Rounded.Mic, null)
         }
     }
 }
