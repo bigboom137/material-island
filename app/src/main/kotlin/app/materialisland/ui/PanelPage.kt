@@ -43,6 +43,7 @@ import app.materialisland.island.IslandSettings
 import app.materialisland.island.PanelButton
 import app.materialisland.island.PanelSlider
 import app.materialisland.island.PanelTop
+import app.materialisland.island.besideSliders
 import app.materialisland.island.moved
 import app.materialisland.overlay.icon
 import app.materialisland.service.CloudiveLink
@@ -67,6 +68,9 @@ fun PanelPage(
     val offered = PanelButton.entries.filter { missing[it] != Missing.HARDWARE }
     fun List<PanelButton>.usable() = filter { it in offered }
     val buttons = s.panelButtons.usable()
+    val sliders = s.panelSliders.filter { it != PanelSlider.BRIGHTNESS || access.brightness }
+    val places = besideSliders(sliders, buttons.filter { missing[it] == null })
+    val beside = if (s.panelButtonsBeside) places.entries.associate { (slider, button) -> button to slider } else emptyMap()
     // Works from the latest list and not the one on the screen, which may lag behind quick taps.
     fun change(how: List<PanelButton>.() -> List<PanelButton>) = update { copy(panelButtons = panelButtons.usable().how()) }
 
@@ -78,6 +82,7 @@ fun PanelPage(
             key(button) {
                 ButtonRow(
                     button,
+                    beside[button],
                     allow = missing[button]?.let(context::allowing),
                     onUp = if (index == 0) null else ({ change { moved(button, -1) } }),
                     onDown = if (index == buttons.lastIndex) null else ({ change { moved(button, 1) } }),
@@ -86,8 +91,13 @@ fun PanelPage(
             }
         }
         LinkRow("Add or remove buttons", "${buttons.size} of ${offered.size} in the panel") { picking = Picking.BUTTONS }
+        if (places.isNotEmpty()) {
+            SwitchRow("Beside the sliders", s.panelButtonsBeside, "The first buttons, one for each slider") {
+                update { copy(panelButtonsBeside = it) }
+            }
+        }
         if (buttons.isNotEmpty()) {
-            SwitchRow("Names under the buttons", s.panelButtonNames) { update { copy(panelButtonNames = it) } }
+            SwitchRow("Names under the buttons", s.panelButtonNames, if (beside.isEmpty()) null else "Not beside the sliders") { update { copy(panelButtonNames = it) } }
         }
     }
     Section("Sliders") {
@@ -168,10 +178,14 @@ private val PanelSlider.icon
         PanelSlider.BRIGHTNESS -> Icons.Rounded.BrightnessMedium
     }
 
-/** One of the chosen buttons, with arrows to change its place and a cross to take it out. [allow] is set while it lacks a permission. */
+/**
+ * One of the chosen buttons, with arrows to change its place and a cross to take it out. [allow] is set
+ * while it lacks a permission, [beside] when it shares a row with a slider.
+ */
 @Composable
 private fun ButtonRow(
     button: PanelButton,
+    beside: PanelSlider?,
     allow: (() -> Unit)?,
     onUp: (() -> Unit)?,
     onDown: (() -> Unit)?,
@@ -185,7 +199,8 @@ private fun ButtonRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(button.icon(), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Texts(button.label, if (allow != null) NEEDS_PERMISSION else null, Modifier.weight(1f).padding(horizontal = 16.dp))
+        val detail = if (allow != null) NEEDS_PERMISSION else beside?.let { "Beside ${it.label.lowercase()}" }
+        Texts(button.label, detail, Modifier.weight(1f).padding(horizontal = 16.dp))
         IconButton({ onUp?.invoke() }, enabled = onUp != null) {
             Icon(Icons.Rounded.KeyboardArrowUp, "Move ${button.label} earlier")
         }

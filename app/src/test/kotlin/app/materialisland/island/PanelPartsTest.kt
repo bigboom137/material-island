@@ -33,6 +33,17 @@ class PanelPartsTest {
     }
 
     @Test
+    fun `the first buttons go beside the sliders, from the top`() {
+        val buttons = listOf(PanelButton.POWER, PanelButton.LIGHT, PanelButton.DND)
+        assertEquals(
+            mapOf(PanelSlider.MEDIA to PanelButton.POWER, PanelSlider.BRIGHTNESS to PanelButton.LIGHT),
+            besideSliders(setOf(PanelSlider.BRIGHTNESS, PanelSlider.MEDIA), buttons),
+        )
+        assertEquals(mapOf(PanelSlider.MEDIA to PanelButton.DND), besideSliders(PanelSlider.entries, listOf(PanelButton.DND)))
+        assertEquals(emptyMap<PanelSlider, PanelButton>(), besideSliders(emptySet(), buttons))
+    }
+
+    @Test
     fun `buttons fill as few rows as they can, evenly`() {
         assertEquals(listOf(1, 1, 2, 3, 4, 3, 3, 4, 4, 3, 4, 4, 4, 4, 4, 4), (0..15).map(::panelColumns))
     }

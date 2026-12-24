@@ -44,7 +44,7 @@ Open cards always work the same, so there is always a way out of them: tap to op
 You choose what is in it, under Quick panel in the settings:
 
 - **Buttons:** as many as you like, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps and the power menu.
-- **Sliders:** media, ring and alarm volume, and brightness.
+- **Sliders:** media, ring and alarm volume, and brightness. The first buttons sit beside them, one each, unless you turn that off.
 - **Apps:** up to ten.
 - **Cloudive:** while it is turned on, a button to ask it something and one to talk to it.
 - **Beside the camera:** a title, the time or the date, and the battery of the phone and of your headphones.

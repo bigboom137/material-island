@@ -58,6 +58,8 @@ data class IslandSettings(
     val panelButtons: List<PanelButton> =
         listOf(PanelButton.LIGHT, PanelButton.SCREENSHOT, PanelButton.LOCK, PanelButton.SETTINGS),
     val panelButtonNames: Boolean = true,
+    /** The first buttons share a row with a slider, one each. */
+    val panelButtonsBeside: Boolean = true,
     val panelSliders: Set<PanelSlider> = setOf(PanelSlider.MEDIA, PanelSlider.BRIGHTNESS),
     val panelTop: PanelTop = PanelTop.TITLE,
     val panelBattery: Boolean = false,

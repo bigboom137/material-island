@@ -33,6 +33,10 @@ fun panelColumns(buttons: Int): Int {
     return (buttons + rows - 1) / rows
 }
 
+/** Which button goes beside which slider: the first ones, one each from the top. The rest go below. */
+fun besideSliders(sliders: Collection<PanelSlider>, buttons: List<PanelButton>): Map<PanelSlider, PanelButton> =
+    sliders.sorted().zip(buttons).toMap()
+
 /** The same list with [item] one place earlier (-1) or later (1), if there is such a place. */
 fun <T> List<T>.moved(item: T, by: Int): List<T> {
     val from = indexOf(item)

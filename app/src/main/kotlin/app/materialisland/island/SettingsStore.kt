@@ -58,6 +58,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             shortcutNames = prefs.getBoolean("shortcutNames", d.shortcutNames),
             panelButtons = decodeNames<PanelButton>(prefs.getString("panelButtons", null)) ?: d.panelButtons,
             panelButtonNames = prefs.getBoolean("panelButtonNames", d.panelButtonNames),
+            panelButtonsBeside = prefs.getBoolean("panelButtonsBeside", d.panelButtonsBeside),
             panelSliders = decodeNames<PanelSlider>(prefs.getString("panelSliders", null))?.toSet() ?: d.panelSliders,
             panelTop = enumOr(prefs.getString("panelTop", null), d.panelTop),
             panelBattery = prefs.getBoolean("panelBattery", d.panelBattery),
@@ -113,6 +114,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putBoolean("shortcutNames", s.shortcutNames)
         putString("panelButtons", encodeNames(s.panelButtons))
         putBoolean("panelButtonNames", s.panelButtonNames)
+        putBoolean("panelButtonsBeside", s.panelButtonsBeside)
         putString("panelSliders", encodeNames(s.panelSliders))
         putString("panelTop", s.panelTop.name)
         putBoolean("panelBattery", s.panelBattery)

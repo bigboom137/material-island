@@ -79,6 +79,7 @@ import app.materialisland.island.PanelSlider
 import app.materialisland.island.PanelTop
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.Torch
+import app.materialisland.island.besideSliders
 import app.materialisland.island.panelColumns
 import app.materialisland.service.CloudiveLink
 import app.materialisland.sources.HEADPHONES_LOW
@@ -100,7 +101,10 @@ private val APP_SIZE = 52.dp
 fun panelHeightDp(s: IslandSettings, fontScale: Float): Int {
     val text = 22 * fontScale
     fun rows(count: Int, perRow: Int) = ceil(count / perRow.toFloat())
-    val buttons = rows(s.panelButtons.size, panelColumns(s.panelButtons.size)) * (66 + if (s.panelButtonNames) text else 0f)
+    // The brightness slider may lack its permission, and then there is no place beside it.
+    val beside = if (s.panelButtonsBeside) (s.panelSliders - PanelSlider.BRIGHTNESS).size else 0
+    val below = (s.panelButtons.size - beside).coerceAtLeast(0)
+    val buttons = rows(below, panelColumns(below)) * (66 + if (s.panelButtonNames) text else 0f)
     val apps = rows(s.shortcuts.size, APPS_PER_ROW) * (66 + if (s.shortcutNames) text else 0f)
     // The rest is the island's own place on the screen, the camera row, the padding and the shadow.
     return (180 + s.panelSliders.size * 66 + buttons + apps + if (s.panelAsksCloudive) 66 else 0).roundToInt()
@@ -166,17 +170,34 @@ fun PanelContent() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val canDim = remember { Settings.System.canWrite(context) }
-            PanelSlider.entries.filter { it in settings.panelSliders }.forEach { slider ->
+            val sliders = settings.panelSliders.filter { it != PanelSlider.BRIGHTNESS || canDim }.sorted()
+            val buttons = remember(settings.panelButtons) { settings.panelButtons.filter { actions.missing(it) == null } }
+            val beside = if (settings.panelButtonsBeside) besideSliders(sliders, buttons) else emptyMap()
+            val tile = @Composable { button: PanelButton, named: Boolean, modifier: Modifier ->
+                val on = if (button == PanelButton.LIGHT) state.live.any { it is Torch } else remember(tick) { actions.isOn(button) }
+                Tile(button.icon(on), button.shortName(on), named, on, modifier) {
+                    actions.press(button, on)
+                    // So that its effect shows at once.
+                    tick++
+                }
+            }
+            sliders.forEach { slider ->
                 key(slider) {
-                    when (slider) {
-                        PanelSlider.MEDIA -> VolumeSlider(slider, AudioManager.STREAM_MUSIC, Icons.AutoMirrored.Rounded.VolumeUp, tick)
-                        PanelSlider.RING -> VolumeSlider(slider, AudioManager.STREAM_RING, Icons.Rounded.RingVolume, tick)
-                        PanelSlider.ALARM -> VolumeSlider(slider, AudioManager.STREAM_ALARM, Icons.Rounded.Alarm, tick)
-                        PanelSlider.BRIGHTNESS -> if (canDim) BrightnessSlider(context, tick)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            when (slider) {
+                                PanelSlider.MEDIA -> VolumeSlider(slider, AudioManager.STREAM_MUSIC, Icons.AutoMirrored.Rounded.VolumeUp, tick)
+                                PanelSlider.RING -> VolumeSlider(slider, AudioManager.STREAM_RING, Icons.Rounded.RingVolume, tick)
+                                PanelSlider.ALARM -> VolumeSlider(slider, AudioManager.STREAM_ALARM, Icons.Rounded.Alarm, tick)
+                                PanelSlider.BRIGHTNESS -> BrightnessSlider(context, tick)
+                            }
+                        }
+                        // No name, which would push the rows apart.
+                        beside[slider]?.let { key(it) { tile(it, false, Modifier.width(72.dp)) } }
                     }
                 }
             }
-            Buttons(settings, actions, torchOn = state.live.any { it is Torch }, tick)
+            Buttons(buttons.drop(beside.size)) { tile(it, settings.panelButtonNames, Modifier.weight(1f)) }
             val cloudive by CloudiveLink.connected.collectAsStateWithLifecycle()
             if (cloudive && settings.panelAsksCloudive) AskCloudive()
             Apps(settings)
@@ -214,22 +235,11 @@ private fun Level(icon: ImageVector, name: String, percent: Int, low: Boolean) =
 }
 
 @Composable
-private fun Buttons(settings: IslandSettings, actions: PanelActions, torchOn: Boolean, tick: Int) {
-    val buttons = remember(settings.panelButtons) { settings.panelButtons.filter { actions.missing(it) == null } }
-    // Bumped by a press, so that its effect shows at once.
-    var pressed by remember { mutableIntStateOf(0) }
+private fun Buttons(buttons: List<PanelButton>, tile: @Composable RowScope.(PanelButton) -> Unit) {
     val columns = panelColumns(buttons.size)
     buttons.chunked(columns).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { button ->
-                key(button) {
-                    val on = if (button == PanelButton.LIGHT) torchOn else remember(tick, pressed) { actions.isOn(button) }
-                    Tile(button.icon(on), button.shortName(on), settings.panelButtonNames, on) {
-                        actions.press(button, on)
-                        pressed++
-                    }
-                }
-            }
+            row.forEach { key(it) { tile(it) } }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -277,10 +287,10 @@ fun PanelButton.icon(on: Boolean = true): ImageVector = when (this) {
 }
 
 @Composable
-private fun RowScope.Tile(icon: ImageVector, label: String, named: Boolean, on: Boolean, onClick: () -> Unit) {
+private fun Tile(icon: ImageVector, label: String, named: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = LocalIslandColors.current
     Column(
-        Modifier.weight(1f),
+        modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
