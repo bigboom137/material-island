@@ -51,13 +51,21 @@ import kotlinx.coroutines.launch
 /**
  * Owns the island's two windows.
  *
- * The canvas is full width, never takes touches and never resizes, so springs run without the
- * surface being reallocated under them. The touch window is invisible, follows the island's
+ * The canvas is full width and never takes touches. It only resizes when the settings ask for a taller
+ * quick panel, so springs run without the surface being reallocated under them. The touch window is invisible, follows the island's
  * bounds and hands its events to the canvas. Everything outside it stays usable.
  */
 class IslandOverlay(private val context: Context) {
     private val windows = context.getSystemService(WindowManager::class.java)
-    private val canvasHeight get() = (CANVAS_HEIGHT_DP * context.resources.displayMetrics.density).roundToInt()
+    private val canvasHeight: Int
+        get() {
+            val wanted = maxOf(
+                CANVAS_HEIGHT_DP,
+                panelHeightDp(SettingsStore.get(context).settings.value, context.resources.configuration.fontScale),
+            )
+            return (wanted * context.resources.displayMetrics.density).roundToInt()
+                .coerceAtMost(windows.maximumWindowMetrics.bounds.height())
+        }
     private val owner = OverlayOwner()
     private lateinit var scope: CoroutineScope
 
@@ -121,6 +129,7 @@ class IslandOverlay(private val context: Context) {
         windows.addView(touch, touchParams)
 
         scope.launch { watchFullscreen() }
+        scope.launch { SettingsStore.get(context).settings.collect { fitCanvas() } }
         scope.launch {
             snapshotFlow { bounds }.conflate().collect {
                 fitTouchWindow(it)
@@ -142,7 +151,9 @@ class IslandOverlay(private val context: Context) {
     }
 
     /** The user can change the display size while we run. */
-    fun onConfigurationChanged() {
+    fun onConfigurationChanged() = fitCanvas()
+
+    private fun fitCanvas() {
         if (canvasParams.height == canvasHeight) return
         canvasParams.height = canvasHeight
         if (canvas.isAttachedToWindow) windows.updateViewLayout(canvas, canvasParams)

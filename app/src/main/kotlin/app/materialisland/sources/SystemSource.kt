@@ -115,9 +115,10 @@ class SystemSource(private val context: Context) {
         Island.remove(Torch.KEY)
     }
 
-    private fun flash(event: SystemEvent, durationMs: Long = 3_000) {
+    private fun flash(event: SystemEvent, durationMs: Long? = null) {
+        val settings = SettingsStore.get(context).settings.value
         // Checked here and not only when drawing, or an event nobody sees would replace a visible message.
-        if (SettingsStore.get(context).settings.value.allows(event)) Island.flash(event, durationMs)
+        if (settings.allows(event)) Island.flash(event, durationMs ?: (settings.statusSeconds * 1000L))
     }
 
     private fun onRingerMode() {

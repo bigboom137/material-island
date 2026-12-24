@@ -56,6 +56,9 @@ fun Context.openNotificationAccess() {
     )
 }
 
+/** Access can only be given in a list of all apps, as there is no page for a single one. */
+fun Context.openDndAccess() = open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+
 fun Context.openBrightnessAccess() = open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, packageUri()))
 
 /** Asks for the permission, or goes to where it can be given once Android no longer lets us ask. */

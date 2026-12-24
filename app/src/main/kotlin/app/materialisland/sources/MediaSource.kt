@@ -20,6 +20,7 @@ import android.util.Log
 import app.materialisland.island.Island
 import app.materialisland.island.Media
 import app.materialisland.island.MediaControls
+import app.materialisland.island.SettingsStore
 
 /** Follows every media session on the device. Needs an active notification listener. */
 class MediaSource(private val context: Context, private val listener: ComponentName) {
@@ -32,6 +33,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
     }
     private val onSessionsChanged =
         MediaSessionManager.OnActiveSessionsChangedListener { sync(it.orEmpty()) }
+
+    private val pausedLingerMs get() = SettingsStore.get(context).settings.value.pausedMinutes * 60_000L
 
     fun start() {
         manager.addOnActiveSessionsChangedListener(onSessionsChanged, listener, handler)
@@ -65,7 +68,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         private var durationMs = 0L
         private var shown = false
         private var pausedAt = 0L
-        private val expirePaused = Runnable { hide() }
+        // Not hide(): the user may have chosen a longer time since.
+        private val expirePaused = Runnable { publish() }
 
         init {
             controller.registerCallback(this, handler)
@@ -107,7 +111,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
                 else -> {
                     if (pausedAt == 0L) pausedAt = SystemClock.elapsedRealtime()
                     if (expireIfStale()) return
-                    handler.postDelayed(expirePaused, PAUSED_LINGER_MS)
+                    handler.postDelayed(expirePaused, pausedLingerMs - (SystemClock.elapsedRealtime() - pausedAt))
                 }
             }
             shown = true
@@ -136,7 +140,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         }
 
         fun expireIfStale(): Boolean {
-            val stale = pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt >= PAUSED_LINGER_MS
+            val stale = pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt >= pausedLingerMs
             if (stale) hide()
             return stale
         }
@@ -171,7 +175,6 @@ class MediaSource(private val context: Context, private val listener: ComponentN
     }
 
     private companion object {
-        const val PAUSED_LINGER_MS = 2 * 60_000L
         val PLAYING = setOf(
             PlaybackState.STATE_PLAYING,
             PlaybackState.STATE_BUFFERING,

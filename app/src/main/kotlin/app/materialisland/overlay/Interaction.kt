@@ -1,6 +1,7 @@
 package app.materialisland.overlay
 
 import android.content.Context
+import app.materialisland.island.HoldAction
 import app.materialisland.island.Island
 import app.materialisland.island.IslandItem
 import app.materialisland.island.IslandSettings
@@ -29,6 +30,20 @@ fun Presentation.tap(settings: IslandSettings) {
         is Presentation.Expanded -> openItem(item)
         Presentation.Panel, Presentation.Hidden -> Unit
     }
+}
+
+/** What holding the island does. Returns whether that was anything. */
+fun Presentation.hold(settings: IslandSettings): Boolean {
+    when (this) {
+        Presentation.Idle -> Island.openPanel()
+        is Presentation.Compact -> when (settings.holdAction) {
+            HoldAction.PANEL -> Island.openPanel()
+            HoldAction.EXPAND -> if (item is LiveItem) Island.expand(item.key) else return false
+            HoldAction.NOTHING -> return false
+        }
+        else -> return false
+    }
+    return true
 }
 
 /** What pulling down on the island does. */

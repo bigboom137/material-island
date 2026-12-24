@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.materialisland.island.HoldAction
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.IslandStyle
 import app.materialisland.island.TapAction
@@ -57,7 +58,7 @@ import app.materialisland.overlay.islandColors
 import app.materialisland.sources.appLabel
 
 @Composable
-private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+fun PageFrame(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val color = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
@@ -94,6 +95,9 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
     val context = LocalContext.current
     Section("Activities") {
         SwitchRow("Music and video", s.media, icon = Icons.Rounded.MusicNote) { update { copy(media = it) } }
+        if (s.media) {
+            SliderRow("Paused music stays for", s.pausedMinutes, 1..15, "min") { update { copy(pausedMinutes = it) } }
+        }
         SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
         SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
             update { copy(liveUpdates = it) }
@@ -127,6 +131,9 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
         }
         SwitchRow("Flashlight", s.torch, icon = Icons.Rounded.FlashlightOn) { update { copy(torch = it) } }
         SwitchRow("Unlocking", s.unlock, icon = Icons.Rounded.LockOpen) { update { copy(unlock = it) } }
+        if (s.battery || s.sound) {
+            SliderRow("Charging and sound stay for", s.statusSeconds, 1..10, "s") { update { copy(statusSeconds = it) } }
+        }
     }
     Section("Access") {
         LinkRow("Notification access", if (access.notifications) "On" else "Off", context::openNotificationAccess)
@@ -182,6 +189,9 @@ fun LookPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame(
     Section("Motion") {
         SwitchRow("Bouncy motion", s.lively) { update { copy(lively = it) } }
     }
+    Section("Open cards") {
+        SwitchRow("Colour glow", s.glow, "From the album art, the app or the kind of activity") { update { copy(glow = it) } }
+    }
 }
 
 @Composable
@@ -217,9 +227,7 @@ private fun Swatch(style: IslandStyle, selected: Boolean, modifier: Modifier, on
 fun BehaviourPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Behaviour", onBack) {
     Section("Touch") {
         ChoiceRow("Tap to", TapAction.entries, s.tapAction, { it.label }) { update { copy(tapAction = it) } }
-        SwitchRow("Quick panel from the camera", s.panelFromCamera, "Tap or hold the camera when nothing is showing") {
-            update { copy(panelFromCamera = it) }
-        }
+        ChoiceRow("Hold to", HoldAction.entries, s.holdAction, { it.label }) { update { copy(holdAction = it) } }
         SwitchRow("Vibrate on touch", s.haptics) { update { copy(haptics = it) } }
     }
     Section("When to hide") {
@@ -235,37 +243,17 @@ fun BehaviourPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageF
 }
 
 @Composable
-fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> Unit) = PageFrame("Quick panel", onBack) {
-    val context = LocalContext.current
-    var picking by remember { mutableStateOf(false) }
-    Section("In the panel") {
-        val names = remember(s.shortcuts) { s.shortcuts.map(context::appLabel) }
-        LinkRow("Apps", names.joinToString().ifEmpty { "None yet" }) { picking = true }
-        LinkRow(
-            "Brightness slider",
-            if (access.brightness) "On" else "Needs permission to change system settings",
-            context::openBrightnessAccess,
-        )
-    }
-    if (picking) {
-        AppPicker(
-            "Pick up to ${IslandSettings.MAX_SHORTCUTS} apps",
-            s.shortcuts,
-            IslandSettings.MAX_SHORTCUTS,
-            onToggle = { pkg -> update { copy(shortcuts = if (pkg in shortcuts) shortcuts - pkg else shortcuts + pkg) } },
-            onClose = { picking = false },
-        )
-    }
-}
-
-@Composable
 fun GesturesPage(s: IslandSettings, onBack: () -> Unit) = PageFrame("Gestures", onBack) {
     val tap = if (s.tapAction == TapAction.EXPAND) "Expand it" else "Open its app"
     val idle = if (s.panelFromCamera) listOf("Tap, hold or swipe down" to "Open the quick panel") else emptyList()
     Section("On the island") {
-        listOf(
+        listOfNotNull(
             "Tap" to if (s.messagePreview) "$tap. On a message, open its app" else tap,
-            "Hold" to "Open the quick panel",
+            when (s.holdAction) {
+                HoldAction.PANEL -> "Hold" to "Open the quick panel"
+                HoldAction.EXPAND -> "Hold" to "Expand"
+                HoldAction.NOTHING -> null
+            },
             "Swipe down" to "Expand",
             "Swipe up" to "Close, or clear what is showing",
             "Swipe sideways" to "Switch between activities, or clear a message",

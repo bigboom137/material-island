@@ -98,7 +98,7 @@ fun HomeScreen(s: IslandSettings, access: Access, update: Update, open: (Page) -
         NavRow(Icons.Rounded.Apps, "Apps", "Turn the island off for some apps") { open(Page.APPS) }
         NavRow(Icons.Rounded.Palette, "Look", "Colour and motion") { open(Page.LOOK) }
         NavRow(Icons.Rounded.TouchApp, "Behaviour", "Touch, and when to hide") { open(Page.BEHAVIOUR) }
-        NavRow(Icons.Rounded.Dashboard, "Quick panel", "Apps and brightness") { open(Page.PANEL) }
+        NavRow(Icons.Rounded.Dashboard, "Quick panel", "Buttons, sliders and apps") { open(Page.PANEL) }
         NavRow(Icons.Rounded.Swipe, "Gestures", "What taps and swipes do") { open(Page.GESTURES) }
     }
 }

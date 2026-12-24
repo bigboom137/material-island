@@ -10,7 +10,7 @@ An Android app that draws a Dynamic-Island-style pill around the front camera, o
 
 Closed, the island is only as wide as it has to be: the app's icon on one side of the camera, and a ring or a small symbol on the other. The ring fills with the song, the download, the battery or the torch level, and drains with a timer. Text appears when you expand it.
 
-- **Media:** artwork, play and pause, skip, and a seek bar. Paused media goes away after two minutes.
+- **Media:** artwork, play and pause, skip, and a seek bar. Paused media goes away after two minutes, or as long as you choose.
 - **Calls:** caller, answer and decline, call time and hang up.
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
 - **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
@@ -26,15 +26,25 @@ Each type can be switched off. Under Apps, you can hide the island while chosen 
 | Gesture | Result |
 | --- | --- |
 | Tap | Expand an activity, or open its app if you choose that in settings. Opens the app from an expanded activity or message. On the bare camera, opens the quick panel. |
-| Hold the closed island or the bare camera | Open the quick panel |
+| Hold the closed island | Open the quick panel. Under Behaviour you can make it expand the activity instead, or do nothing. |
+| Hold the bare camera | Open the quick panel |
 | Swipe down | Expand, or open the quick panel from the bare camera |
 | Swipe up | Close, or clear what is showing |
 | Swipe sideways | Switch between activities, or clear a message |
 | Tap outside | Close |
 
-You can turn off opening the quick panel from the bare camera under Behaviour, if it gets in the way of the status bar.
+You can turn off opening the quick panel from the bare camera under Quick panel, if it gets in the way of the status bar.
 
-The quick panel has media volume, optional brightness, flashlight, screenshot, lock, settings and up to five apps of your choice.
+## Quick panel
+
+You choose what is in it, under Quick panel in the settings:
+
+- **Buttons:** up to eight, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps and the power menu.
+- **Sliders:** media, ring and alarm volume, and brightness.
+- **Apps:** up to ten.
+- **Beside the camera:** a title, the time or the date, and the phone's battery.
+
+It can also close by itself after a while without a touch.
 
 ## Install
 
@@ -61,10 +71,11 @@ On Android 13 and newer, these switches can be greyed out for sideloaded apps. T
 
 ## Permissions and privacy
 
-- **Accessibility service:** draws over the status bar and lock screen, tells the island which app is open, and runs the lock and screenshot buttons. `canRetrieveWindowContent` is false, so it cannot read what is on the screen.
+- **Accessibility service:** draws over the status bar and lock screen, tells the island which app is open, and runs the quick panel's lock, screenshot, notifications, quick settings, recent apps and power buttons. `canRetrieveWindowContent` is false, so it cannot read what is on the screen.
 - **Notification access:** reads notifications and media sessions, runs their buttons, and clears a notification when you open it from the island, if its app allows that.
 - **Nearby devices (`BLUETOOTH_CONNECT`):** optional, only for the battery of paired headphones.
-- **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider. Using the slider turns off adaptive brightness.
+- **Do Not Disturb access (`ACCESS_NOTIFICATION_POLICY`):** only for the Do Not Disturb button. Notification access already includes it. Since Android 15, an app can't end a Do Not Disturb it didn't start, so the button then opens Android's own page.
+- **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider and the auto-rotate and adaptive brightness buttons. Using the slider turns off adaptive brightness.
 
 There is no `INTERNET` permission, so the app cannot open network connections. It saves only its own settings, which Android may include in your device backup. On the lock screen, notifications follow your Android setting for sensitive content, except calls, which always show the caller.
 

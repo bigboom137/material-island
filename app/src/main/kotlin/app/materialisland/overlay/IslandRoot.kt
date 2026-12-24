@@ -155,7 +155,7 @@ private fun IslandScene(
             Box(
                 Modifier
                     .graphicsLayer {
-                        val scale = (0.4f + 0.6f * split) * appear.coerceAtLeast(0f)
+                        val scale = (0.4f + 0.6f * split) * appear.coerceAtLeast(SMALLEST)
                         scaleX = scale
                         scaleY = scale
                         alpha = (split * 2f * appear).coerceIn(0f, 1f)
@@ -252,7 +252,7 @@ private fun Pill(
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val pager = remember { Pager() }
     // On the island and not in its content, so it blends from one item to the next.
-    val glow by animateColorAsState(shown.glowColor(), label = "glow")
+    val glow by animateColorAsState(shown.glowColor().let { if (settings.glow) it else it.copy(alpha = 0f) }, label = "glow")
 
     val buzz = { type: HapticFeedbackType -> if (prefs.haptics) haptics.performHapticFeedback(type) }
     val tap = {
@@ -290,10 +290,7 @@ private fun Pill(
                         pressed = false
                     },
                     onLongPress = {
-                        if (current is Presentation.Idle || current is Presentation.Compact) {
-                            buzz(HapticFeedbackType.LongPress)
-                            Island.openPanel()
-                        }
+                        if (current.hold(prefs)) buzz(HapticFeedbackType.LongPress)
                     },
                     onTap = { tap() },
                 )
@@ -349,7 +346,7 @@ private fun Pill(
                 }
             }
             .graphicsLayer {
-                val scale = appear().coerceAtLeast(0f) * (1f + 0.04f * press)
+                val scale = appear().coerceAtLeast(SMALLEST) * (1f + 0.04f * press)
                 scaleX = scale
                 scaleY = scale
                 alpha = (appear() * 2f).coerceIn(0f, 1f)
@@ -374,6 +371,12 @@ private fun Pill(
         PageDots(pages, (shown as? Presentation.Expanded)?.item?.key, Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp))
     }
 }
+
+/**
+ * The scale of an island that isn't there. At exactly 0 Compose can't work out where in it a touch is,
+ * and goes on failing at that after it has grown.
+ */
+private const val SMALLEST = 0.01f
 
 /** How far down counts as pulling the island open. */
 val PULL_DISTANCE = 14.dp

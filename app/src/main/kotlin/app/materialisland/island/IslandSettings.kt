@@ -4,6 +4,8 @@ enum class IslandStyle(val label: String) { BLACK("Black"), TINTED("Tinted"), VI
 
 enum class TapAction(val label: String) { EXPAND("Expand"), OPEN_APP("Open app") }
 
+enum class HoldAction(val label: String) { PANEL("Quick panel"), EXPAND("Expand"), NOTHING("Nothing") }
+
 data class IslandSettings(
     val enabled: Boolean = true,
 
@@ -17,12 +19,20 @@ data class IslandSettings(
 
     val style: IslandStyle = IslandStyle.BLACK,
     val lively: Boolean = true,
+    /** Open cards take on some of the colour of what they show. */
+    val glow: Boolean = true,
 
     val tapAction: TapAction = TapAction.EXPAND,
+    /** What holding the closed island does. Holding the bare camera always opens the quick panel. */
+    val holdAction: HoldAction = HoldAction.PANEL,
     /** Touching the camera opens the quick panel while nothing is showing. */
     val panelFromCamera: Boolean = true,
     val haptics: Boolean = true,
     val popupSeconds: Int = 5,
+    /** How long phone events such as charging stay. */
+    val statusSeconds: Int = 3,
+    /** How long music stays once it is paused. */
+    val pausedMinutes: Int = 2,
     val urgentOnly: Boolean = true,
 
     val hideInLandscape: Boolean = true,
@@ -47,6 +57,16 @@ data class IslandSettings(
     val hiddenInApps: Set<String> = emptySet(),
     /** Packages offered in the quick panel, in order. */
     val shortcuts: List<String> = emptyList(),
+    val shortcutNames: Boolean = false,
+    /** The quick panel's buttons, in order. */
+    val panelButtons: List<PanelButton> =
+        listOf(PanelButton.LIGHT, PanelButton.SCREENSHOT, PanelButton.LOCK, PanelButton.SETTINGS),
+    val panelButtonNames: Boolean = true,
+    val panelSliders: Set<PanelSlider> = setOf(PanelSlider.MEDIA, PanelSlider.BRIGHTNESS),
+    val panelTop: PanelTop = PanelTop.TITLE,
+    val panelBattery: Boolean = false,
+    /** Seconds without a touch before the quick panel closes; 0 leaves it open. */
+    val panelCloseSeconds: Int = 0,
 ) {
     fun allows(item: IslandItem): Boolean = when (item) {
         is Media -> media && item.pkg !in mutedApps
@@ -64,6 +84,7 @@ data class IslandSettings(
     }
 
     companion object {
-        const val MAX_SHORTCUTS = 5
+        const val MAX_SHORTCUTS = 10
+        const val MAX_PANEL_BUTTONS = 8
     }
 }

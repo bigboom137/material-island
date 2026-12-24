@@ -30,10 +30,14 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             extraHeight = prefs.getInt("extraHeight", d.extraHeight),
             style = enumOr(prefs.getString("style", null), d.style),
             lively = prefs.getBoolean("lively", d.lively),
+            glow = prefs.getBoolean("glow", d.glow),
             tapAction = enumOr(prefs.getString("tapAction", null), d.tapAction),
+            holdAction = enumOr(prefs.getString("holdAction", null), d.holdAction),
             panelFromCamera = prefs.getBoolean("panelFromCamera", d.panelFromCamera),
             haptics = prefs.getBoolean("haptics", d.haptics),
             popupSeconds = prefs.getInt("popupSeconds", d.popupSeconds),
+            statusSeconds = prefs.getInt("statusSeconds", d.statusSeconds),
+            pausedMinutes = prefs.getInt("pausedMinutes", d.pausedMinutes),
             urgentOnly = prefs.getBoolean("urgentOnly", d.urgentOnly),
             hideInLandscape = prefs.getBoolean("hideInLandscape", d.hideInLandscape),
             hideInFullscreen = prefs.getBoolean("hideInFullscreen", d.hideInFullscreen),
@@ -51,6 +55,13 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             mutedApps = prefs.getStringSet("mutedApps", null)?.toSet() ?: d.mutedApps,
             hiddenInApps = prefs.getStringSet("hiddenInApps", null)?.toSet() ?: d.hiddenInApps,
             shortcuts = prefs.getString("shortcuts", null)?.split(',')?.filter { it.isNotEmpty() } ?: d.shortcuts,
+            shortcutNames = prefs.getBoolean("shortcutNames", d.shortcutNames),
+            panelButtons = decodeNames<PanelButton>(prefs.getString("panelButtons", null)) ?: d.panelButtons,
+            panelButtonNames = prefs.getBoolean("panelButtonNames", d.panelButtonNames),
+            panelSliders = decodeNames<PanelSlider>(prefs.getString("panelSliders", null))?.toSet() ?: d.panelSliders,
+            panelTop = enumOr(prefs.getString("panelTop", null), d.panelTop),
+            panelBattery = prefs.getBoolean("panelBattery", d.panelBattery),
+            panelCloseSeconds = prefs.getInt("panelCloseSeconds", d.panelCloseSeconds),
         )
     }
 
@@ -63,10 +74,14 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putInt("extraHeight", s.extraHeight)
         putString("style", s.style.name)
         putBoolean("lively", s.lively)
+        putBoolean("glow", s.glow)
         putString("tapAction", s.tapAction.name)
+        putString("holdAction", s.holdAction.name)
         putBoolean("panelFromCamera", s.panelFromCamera)
         putBoolean("haptics", s.haptics)
         putInt("popupSeconds", s.popupSeconds)
+        putInt("statusSeconds", s.statusSeconds)
+        putInt("pausedMinutes", s.pausedMinutes)
         putBoolean("urgentOnly", s.urgentOnly)
         putBoolean("hideInLandscape", s.hideInLandscape)
         putBoolean("hideInFullscreen", s.hideInFullscreen)
@@ -84,6 +99,13 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putStringSet("mutedApps", s.mutedApps)
         putStringSet("hiddenInApps", s.hiddenInApps)
         putString("shortcuts", s.shortcuts.joinToString(","))
+        putBoolean("shortcutNames", s.shortcutNames)
+        putString("panelButtons", encodeNames(s.panelButtons))
+        putBoolean("panelButtonNames", s.panelButtonNames)
+        putString("panelSliders", encodeNames(s.panelSliders))
+        putString("panelTop", s.panelTop.name)
+        putBoolean("panelBattery", s.panelBattery)
+        putInt("panelCloseSeconds", s.panelCloseSeconds)
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =
