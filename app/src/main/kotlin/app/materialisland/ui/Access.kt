@@ -1,11 +1,15 @@
 package app.materialisland.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,8 +22,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialisland.service.IslandService
 import app.materialisland.service.NotificationService
+import app.materialisland.sources.canReadHeadphones
+import app.materialisland.sources.refreshHeadphones
 
-data class Access(val accessibility: Boolean, val notifications: Boolean, val brightness: Boolean)
+data class Access(val accessibility: Boolean, val notifications: Boolean, val brightness: Boolean, val headphones: Boolean)
 
 /** What the user has granted, re-read whenever they come back from system settings. */
 @Composable
@@ -29,6 +35,7 @@ fun rememberAccess(): Access {
         accessibility = false,
         notifications = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
         brightness = Settings.System.canWrite(context),
+        headphones = context.canReadHeadphones(),
     )
     var access by remember { mutableStateOf(read()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = read() }
@@ -50,6 +57,22 @@ fun Context.openNotificationAccess() {
 }
 
 fun Context.openBrightnessAccess() = open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, packageUri()))
+
+/** Asks for the permission, or goes to where it can be given once Android no longer lets us ask. */
+@Composable
+fun rememberHeadphoneRequest(): () -> Unit {
+    val context = LocalContext.current
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) context.refreshHeadphones() else context.openAppInfo()
+    }
+    return {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.canReadHeadphones()) {
+            request.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            context.openAppInfo()
+        }
+    }
+}
 
 fun Context.openAppInfo() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
 

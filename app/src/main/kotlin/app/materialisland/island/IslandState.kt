@@ -23,7 +23,11 @@ data class IslandState(
         val foregroundPkg: String? = null,
         /** The user is lining the island up with the camera, and must see what is under it. */
         val placing: Boolean = false,
+        /** Connected Bluetooth headphones, if they say how full they are. */
+        val headphones: Headphones? = null,
     )
+
+    data class Headphones(val name: String, val battery: Int)
 }
 
 /** What the overlay should draw. */
@@ -155,13 +159,20 @@ fun IslandState.dismissing(key: String): IslandState =
         open = IslandState.Open.NONE,
     )
 
-/** Moves to the next ([step] = 1) or previous (-1) live item, wrapping around. */
-fun IslandState.cycled(step: Int, settings: IslandSettings): IslandState {
-    // Cycle in arrival order: priority order would reshuffle under the user's finger.
-    val visible = visibleLive(this, settings)
-    if (visible.size < 2) return this
-    val order = live.map { it.key }.filter { key -> visible.any { it.key == key } }
-    val current = visible.firstOrNull { it.key == selected } ?: visible.first()
-    val index = (order.indexOf(current.key) + step).mod(order.size)
-    return copy(selected = order[index])
+/** What the user can switch between, in arrival order: priority would reshuffle it under their finger. */
+fun IslandState.pages(settings: IslandSettings): List<LiveItem> {
+    val visible = visibleLive(this, settings).associateBy { it.key }
+    return live.mapNotNull { visible[it.key] }
 }
+
+/** The next ([step] = 1) or previous (-1) live item, wrapping around. Null when there is no other. */
+fun IslandState.neighbour(step: Int, settings: IslandSettings): LiveItem? {
+    val pages = pages(settings)
+    if (pages.size < 2) return null
+    val current = pages.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
+        ?: pages.indexOf(visibleLive(this, settings).first())
+    return pages[(current + step).mod(pages.size)]
+}
+
+fun IslandState.cycled(step: Int, settings: IslandSettings): IslandState =
+    neighbour(step, settings)?.let { copy(selected = it.key) } ?: this

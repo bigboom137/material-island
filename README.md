@@ -15,8 +15,9 @@ Closed, the island is only as wide as it has to be: the app's icon on one side o
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
 - **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
 - **Phone status:** charging and low battery, silent and vibrate, Do Not Disturb, headphones, flashlight and, if turned on, unlocking.
+- **Headphone battery:** a ring when Bluetooth headphones connect and when they drop to 20%, and the number in the quick panel. Needs the Nearby devices permission, under "What it shows".
 
-When two activities are running, the second one sits in a small bubble next to the pill. Tap the bubble to expand it.
+When two activities are running, the second one sits in a small bubble next to the pill. Tap the bubble to expand it, or swipe the pill sideways to switch between them.
 
 Each type can be switched off. Under Apps, you can hide the island while chosen apps are open, or keep everything from chosen apps off it. By default the island hides in landscape, in full screen, and for whatever the open app already shows. Incoming calls still appear.
 
@@ -62,6 +63,7 @@ On Android 13 and newer, these switches can be greyed out for sideloaded apps. T
 
 - **Accessibility service:** draws over the status bar and lock screen, tells the island which app is open, and runs the lock and screenshot buttons. `canRetrieveWindowContent` is false, so it cannot read what is on the screen.
 - **Notification access:** reads notifications and media sessions, runs their buttons, and clears a notification when you open it from the island, if its app allows that.
+- **Nearby devices (`BLUETOOTH_CONNECT`):** optional, only for the battery of paired headphones.
 - **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider. Using the slider turns off adaptive brightness.
 
 There is no `INTERNET` permission, so the app cannot open network connections. It saves only its own settings, which Android may include in your device backup. On the lock screen, notifications follow your Android setting for sensitive content, except calls, which always show the caller.
@@ -75,6 +77,7 @@ There is no `INTERNET` permission, so the app cannot open network connections. I
   ```
 
 - **Full screen:** the island can take about a second to notice full screen, because Android does not announce it to the overlay and the app has to poll.
+- **Headphone battery:** many headphones report one level for both sides, and some report none. Android keeps the separate levels for each earbud and the case to itself. Reading the level uses a call outside the public Android API, which a future version could close.
 - **Screen readers:** TalkBack reads the island as one item, with its buttons offered as actions. Replies cannot be started that way; open the app instead.
 
 - **Foldables:** the camera you set by hand applies to the screen you set it on. The other screen uses the cutout the phone reports.

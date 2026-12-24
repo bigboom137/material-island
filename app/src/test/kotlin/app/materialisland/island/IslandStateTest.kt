@@ -58,6 +58,17 @@ class IslandStateTest {
     }
 
     @Test
+    fun `neighbour is what a swipe that way switches to`() {
+        val state = stateOf(download, timer, navigation).copy(selected = "timer")
+        assertEquals(navigation, state.neighbour(1, settings))
+        assertEquals(download, state.neighbour(-1, settings))
+        assertEquals("nav", state.cycled(1, settings).selected)
+        assertEquals(listOf(download, timer, navigation), state.pages(settings))
+        assertNull(stateOf(timer).neighbour(1, settings))
+        assertNull(stateOf(timer, download).neighbour(1, settings.copy(mutedApps = setOf("download"))))
+    }
+
+    @Test
     fun `cycling a single item does nothing`() {
         val state = stateOf(timer)
         assertEquals(state, state.cycled(1, settings))

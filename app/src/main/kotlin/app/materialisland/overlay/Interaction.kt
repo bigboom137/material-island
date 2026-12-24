@@ -19,6 +19,8 @@ fun Presentation.tap(settings: IslandSettings) {
     when (this) {
         Presentation.Idle -> Island.openPanel()
         is Presentation.Compact -> when {
+            // The panel has the number behind the ring.
+            item is SystemEvent && item.kind == SystemEvent.Kind.HEADPHONES && item.level != null -> Island.openPanel()
             item !is LiveItem -> Island.clearFlash()
             settings.tapAction == TapAction.OPEN_APP && item.pkg != null -> openItem(item)
             else -> Island.expand(item.key)

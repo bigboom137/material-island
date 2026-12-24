@@ -53,6 +53,7 @@ import app.materialisland.island.Notice
 import app.materialisland.island.NoticeKind
 import app.materialisland.island.SystemEvent
 import app.materialisland.island.Torch
+import app.materialisland.sources.HEADPHONES_LOW
 
 val Green = Color(0xFF5BD778)
 val Red = Color(0xFFFF6B62)
@@ -206,7 +207,8 @@ fun SystemEvent.look(): Pair<ImageVector, Color> = when (kind) {
     SystemEvent.Kind.RING -> Icons.Rounded.NotificationsActive to Color.White
     SystemEvent.Kind.VIBRATE -> Icons.Rounded.Vibration to Color.White
     SystemEvent.Kind.SILENT -> Icons.Rounded.NotificationsOff to Red
-    SystemEvent.Kind.HEADPHONES -> Icons.Rounded.Headphones to Color.White
+    SystemEvent.Kind.HEADPHONES ->
+        Icons.Rounded.Headphones to if (level != null && level * 100 <= HEADPHONES_LOW) Red else Color.White
     SystemEvent.Kind.SPEAKER -> Icons.Rounded.Speaker to Color.White
     SystemEvent.Kind.UNLOCKED -> Icons.Rounded.LockOpen to Color.White
     SystemEvent.Kind.DND_ON -> Icons.Rounded.DoNotDisturbOn to Amber
@@ -251,7 +253,10 @@ private fun AroundCamera(size: Dp, lead: @Composable () -> Unit, trail: @Composa
     }
 }
 
-/** The camera row of an open island: [lead] and [trail] fill whatever the camera leaves free. */
+/**
+ * The camera row of an open island: [lead] and [trail] fill whatever the camera leaves free. They
+ * hang a little lower than the camera, which is too close to the top edge to center text on.
+ */
 @Composable
 fun CameraRow(width: Dp, lead: @Composable () -> Unit, trail: @Composable () -> Unit) {
     val g = LocalGeometry.current
@@ -260,7 +265,7 @@ fun CameraRow(width: Dp, lead: @Composable () -> Unit, trail: @Composable () -> 
         Box { trail() }
     }) { (leadNode, trailNode), _ ->
         val w = width.roundToPx()
-        val inset = 26.dp.roundToPx()
+        val inset = OPEN_EDGE.roundToPx()
         val left = g.left(w)
         val holeStart = g.holeLeft - g.clearance - left
         val holeEnd = g.holeRight + g.clearance - left
@@ -276,9 +281,11 @@ fun CameraRow(width: Dp, lead: @Composable () -> Unit, trail: @Composable () -> 
         val t = trailNode.measure(Constraints(maxWidth = (trailTo - trailFrom).coerceAtLeast(0), maxHeight = height))
         val leadMax = if (g.anchor == Anchor.CENTER) leadTo - leadFrom else leadTo - leadFrom - t.width
         val l = leadNode.measure(Constraints(maxWidth = leadMax.coerceAtLeast(0), maxHeight = height))
-        layout(w, height) {
-            l.place(leadFrom, (height - l.height) / 2)
-            t.place(trailTo - t.width, (height - t.height) / 2)
+        val content = maxOf(l.height, t.height)
+        val top = maxOf(18.dp.roundToPx(), (height - content) / 2)
+        layout(w, maxOf(height, top + content)) {
+            l.place(leadFrom, top + (content - l.height) / 2)
+            t.place(trailTo - t.width, top + (content - t.height) / 2)
         }
     }
 }

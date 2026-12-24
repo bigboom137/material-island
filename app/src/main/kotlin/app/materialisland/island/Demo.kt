@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 
 /** Stand-in events, so the island can be tried without waiting for a real call. */
 enum class Demo(val label: String) {
-    MUSIC("Music"), CALL("Call"), TIMER("Timer"), DOWNLOAD("Download"), MESSAGE("Message"), CHARGING("Charging");
+    MUSIC("Music"), CALL("Call"), TIMER("Timer"), DOWNLOAD("Download"), MESSAGE("Message"), CHARGING("Charging"),
+    HEADPHONES("Headphones");
 
     fun play() {
         jobs[this]?.cancel()
@@ -56,6 +57,7 @@ enum class Demo(val label: String) {
                 MESSAGE -> Island.flash(
                     notice(NoticeKind.MESSAGE, "Grace Hopper", "Found it. There was an actual moth in the relay."), 5_000,
                 )
+                HEADPHONES -> Island.flash(SystemEvent(SystemEvent.Kind.HEADPHONES, "Headphones", "64%", 0.64f), 3_000)
                 CHARGING -> Island.flash(SystemEvent(SystemEvent.Kind.CHARGING, "Charging", "82%", 0.82f), 3_000)
             }
         }
@@ -75,7 +77,7 @@ enum class Demo(val label: String) {
 fun sampleItems(): List<IslandItem> = listOf(
     DemoPlayer().media(),
     SystemEvent(SystemEvent.Kind.CHARGING, "Charging", "82%", 0.82f),
-    SystemEvent(SystemEvent.Kind.HEADPHONES, "Headphones"),
+    SystemEvent(SystemEvent.Kind.HEADPHONES, "Headphones", "64%", 0.64f),
 )
 
 private class DemoPlayer : MediaControls {

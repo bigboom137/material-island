@@ -1,5 +1,7 @@
 package app.materialisland.overlay
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -11,12 +13,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +76,8 @@ import app.materialisland.island.IslandSettings
 import app.materialisland.island.LiveItem
 import app.materialisland.island.Presentation
 import app.materialisland.island.SettingsStore
+import app.materialisland.island.neighbour
+import app.materialisland.island.pages
 import app.materialisland.island.present
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -82,6 +92,7 @@ fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) 
     val settings by store.settings.collectAsStateWithLifecycle()
     val state by Island.state.collectAsStateWithLifecycle()
     val presentation = remember(state, settings) { present(state, settings) }
+    val pages = remember(state, settings) { state.pages(settings).map { it.key } }
 
     AppTheme(dark = true, lively = settings.lively) {
         val density = LocalDensity.current
@@ -96,7 +107,7 @@ fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) 
             LocalContentColor provides colors.content,
         ) {
             Box(Modifier.fillMaxSize().onSizeChanged { windowWidth = it.width }) {
-                if (windowWidth > 0) IslandScene(presentation, settings, geometry, onBounds, onTyping)
+                if (windowWidth > 0) IslandScene(presentation, pages, settings, geometry, onBounds, onTyping)
             }
         }
     }
@@ -105,6 +116,7 @@ fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) 
 @Composable
 private fun IslandScene(
     presentation: Presentation,
+    pages: List<String>,
     settings: IslandSettings,
     geometry: IslandGeometry,
     onBounds: (IntRect) -> Unit,
@@ -115,7 +127,7 @@ private fun IslandScene(
     var lastShown by remember { mutableStateOf<Presentation>(Presentation.Idle) }
     // Idle draws nothing either: the island grows out of the camera and disappears back into it.
     val drawn = !hidden && presentation != Presentation.Idle
-    val appear by animateFloatAsState(if (drawn) 1f else 0f, bouncy(settings.lively), label = "appear")
+    val appear by animateFloatAsState(if (drawn) 1f else 0f, bouncy(settings.lively && drawn), label = "appear")
     // Once it is gone, let go of it, or its animations would run on unseen.
     val gone by remember { derivedStateOf { appear <= 0.01f } }
     val shown = when {
@@ -129,7 +141,7 @@ private fun IslandScene(
     val second = (shown as? Presentation.Compact)?.second
     var lastSecond by remember { mutableStateOf<LiveItem?>(null) }
     LaunchedEffect(second) { if (second != null) lastSecond = second }
-    val split by animateFloatAsState(if (second != null) 1f else 0f, bouncy(settings.lively), label = "split")
+    val split by animateFloatAsState(if (second != null) 1f else 0f, bouncy(settings.lively && second != null), label = "split")
 
     val touchArea = remember { TouchArea() }
     LaunchedEffect(hidden, second != null) {
@@ -155,7 +167,7 @@ private fun IslandScene(
             ) {
                 (second ?: lastSecond)?.takeIf { split > 0.01f }?.let { Bubble(it) }
             }
-            Pill(shown, settings, geometry, appear = { appear }, onTyping, onPlaced = {
+            Pill(shown, pages, settings, geometry, appear = { appear }, onTyping, onPlaced = {
                 touchArea.pill = it
                 onBounds(touchArea.rect())
             })
@@ -207,13 +219,22 @@ private fun Bubble(item: LiveItem) {
             .clickable(onClickLabel = "Expand", role = Role.Button) { Island.expand(item.key) },
         contentAlignment = Alignment.Center,
     ) {
-        BubbleGlyph(item)
+        AnimatedContent(
+            item,
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.5f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.5f))
+            },
+            contentAlignment = Alignment.Center,
+            contentKey = { it.key },
+            label = "bubble",
+        ) { Box(contentAlignment = Alignment.Center) { BubbleGlyph(it) } }
     }
 }
 
 @Composable
 private fun Pill(
     shown: Presentation,
+    pages: List<String>,
     settings: IslandSettings,
     geometry: IslandGeometry,
     appear: () -> Float,
@@ -229,6 +250,9 @@ private fun Pill(
     var pressed by remember { mutableStateOf(false) }
     val press by animateFloatAsState(if (pressed) 1f else 0f, bouncy(settings.lively), label = "press")
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val pager = remember { Pager() }
+    // On the island and not in its content, so it blends from one item to the next.
+    val glow by animateColorAsState(shown.glowColor(), label = "glow")
 
     val buzz = { type: HapticFeedbackType -> if (prefs.haptics) haptics.performHapticFeedback(type) }
     val tap = {
@@ -277,20 +301,44 @@ private fun Pill(
             .pointerInput(Unit) {
                 var total = Offset.Zero
                 var done = false
-                val settle = { scope.launch { pull.animateTo(Offset.Zero, bouncy(true)) } }
+                var from = 0f
+                val settle = { scope.launch { pull.animateTo(Offset.Zero, bouncy(false)) } }
                 detectDragGestures(
                     onDragStart = {
                         total = Offset.Zero
                         done = false
+                        from = pager.x
+                        pager.dragging = true
                     },
-                    onDragCancel = { settle() },
-                    onDragEnd = {
+                    onDragCancel = {
+                        pager.dragging = false
                         settle()
-                        if (!done) swipe(total)
+                    },
+                    onDragEnd = {
+                        pager.dragging = false
+                        settle()
+                        when {
+                            done -> Unit
+                            pager.other == null -> swipe(total)
+                            abs(pager.x) > SWITCH_DISTANCE.toPx() -> {
+                                buzz(HapticFeedbackType.SegmentTick)
+                                Island.cycle(pager.side, prefs)
+                            }
+                        }
                     },
                 ) { change, amount ->
                     change.consume()
                     total += amount
+                    val x = from + total.x
+                    val next = if (!done && (pager.other != null || abs(total.x) > abs(total.y))) {
+                        current.beside(if (x < 0) 1 else -1, prefs)
+                    } else {
+                        null
+                    }
+                    if (next != null) {
+                        pager.drag(x, next)
+                        return@detectDragGestures
+                    }
                     // The system claims long pulls from the top edge for itself, so act before it does.
                     if (!done && total.y > PULL_DISTANCE.toPx() && total.y > abs(total.x)) {
                         done = true
@@ -316,29 +364,55 @@ private fun Pill(
             .shadow(if (shown is Presentation.Compact || shown == Presentation.Idle) 0.dp else 12.dp, PillShape)
             .clip(PillShape)
             .background(colors.surface)
+            .glow(glow)
             .semantics {
                 contentDescription = shown.spokenText()
                 onClick { tap(); true }
             },
     ) {
-        Morph(shown, settings.lively) { target -> IslandContent(target, onTyping) }
+        Morph(shown, settings.lively, pager) { target -> IslandContent(target, onTyping) }
+        PageDots(pages, (shown as? Presentation.Expanded)?.item?.key, Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp))
     }
 }
 
 /** How far down counts as pulling the island open. */
 val PULL_DISTANCE = 14.dp
 
+/** How far sideways counts as switching; less slides back. */
+private val SWITCH_DISTANCE = 20.dp
+
+/** What this would look like one item further on, or null when there is nothing to switch to. */
+private fun Presentation.beside(step: Int, settings: IslandSettings): Presentation? {
+    val state = Island.state.value
+    if (state.flash != null) return null
+    val item = state.neighbour(step, settings) ?: return null
+    return when (this) {
+        is Presentation.Compact -> Presentation.Compact(item, null)
+        is Presentation.Expanded -> Presentation.Expanded(item)
+        else -> null
+    }
+}
+
 val PillShape = RoundedCornerShape(38.dp)
 
 /**
  * Springs between the sizes of successive contents while they blur past each other.
  * AnimatedContent would do most of this, but it does not animate content that resizes itself.
+ * Items switched to through the [pager] slide instead.
  */
 @Composable
-fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentation) -> Unit) {
+fun Morph(target: Presentation, lively: Boolean, pager: Pager = remember { Pager() }, content: @Composable (Presentation) -> Unit) {
     val targetKey = contentKey(target)
     val latest = remember { mutableMapOf<String, Presentation>() }
+    val previous = remember { mutableStateOf(target) }
+    if (contentKey(previous.value) != targetKey) {
+        if (pager.other?.let(::contentKey) == targetKey) pager.switched(previous.value) else pager.clear()
+    }
+    if (previous.value != target) previous.value = target
     latest[targetKey] = target
+    LaunchedEffect(pager.dragging, targetKey) {
+        if (!pager.dragging && pager.other != null) pager.settle()
+    }
     val transition = updateTransition(targetKey, label = "morph")
     val keys = remember { mutableStateListOf(targetKey) }
     if (targetKey !in keys) keys.add(targetKey)
@@ -346,11 +420,15 @@ fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentat
         keys.removeAll { it != targetKey }
         latest.keys.retainAll(setOf(targetKey))
     }
+    val other = pager.other
+    val otherKey = other?.let(::contentKey)
+    if (other != null && otherKey != null && otherKey != targetKey) latest[otherKey] = other
+    val drawn = if (otherKey == null || otherKey in keys) keys.toList() else keys + otherKey
 
     Layout(
-        modifier = Modifier.animateContentSize(bouncySize(lively), Alignment.TopCenter),
+        modifier = Modifier.animateContentSize(bouncySize(lively && target.isOpen), Alignment.TopCenter),
         content = {
-            keys.forEach { itemKey ->
+            drawn.forEach { itemKey ->
                 key(itemKey) {
                     val visible by transition.animateFloat(
                         transitionSpec = {
@@ -360,6 +438,14 @@ fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentat
                     ) { if (it == itemKey) 1f else 0f }
                     Box(
                         Modifier.graphicsLayer {
+                            val beside = pager.other
+                            if (beside != null) {
+                                // Side by side, like pages.
+                                val isOther = itemKey == contentKey(beside)
+                                translationX = pager.x + if (isOther) pager.side * pager.span else 0f
+                                alpha = if (isOther || itemKey == targetKey) 1f else 0f
+                                return@graphicsLayer
+                            }
                             alpha = visible
                             val scale = 0.92f + 0.08f * visible
                             scaleX = scale
@@ -374,7 +460,8 @@ fun Morph(target: Presentation, lively: Boolean, content: @Composable (Presentat
         },
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val main = placeables[keys.indexOf(targetKey).coerceIn(placeables.indices)]
+        val main = placeables[drawn.indexOf(targetKey).coerceIn(placeables.indices)]
+        pager.span = placeables.maxOf { it.width } + 12.dp.toPx()
         layout(main.width, main.height) {
             placeables.forEach { it.place((main.width - it.width) / 2, 0) }
         }
@@ -399,6 +486,11 @@ fun IslandContent(p: Presentation, onTyping: (Boolean) -> Unit) {
         Presentation.Panel -> PanelContent()
     }
 }
+
+private val Presentation.isOpen
+    get() = this is Presentation.Peek || this is Presentation.Expanded || this == Presentation.Panel
+
+// Things bounce as they arrive. Leaving, they just settle, or closing would look like a wobble.
 
 fun <T> bouncy(lively: Boolean): FiniteAnimationSpec<T> =
     spring(if (lively) 0.68f else Spring.DampingRatioNoBouncy, if (lively) 420f else 500f)

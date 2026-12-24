@@ -118,6 +118,13 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
         SwitchRow("Sound", s.sound, "Silent mode, Do Not Disturb, headphones", Icons.AutoMirrored.Rounded.VolumeUp) {
             update { copy(sound = it) }
         }
+        if (s.sound) {
+            LinkRow(
+                "Headphone battery",
+                if (access.headphones) "On, when your headphones report it" else "Tap to allow Nearby devices",
+                rememberHeadphoneRequest(),
+            )
+        }
         SwitchRow("Flashlight", s.torch, icon = Icons.Rounded.FlashlightOn) { update { copy(torch = it) } }
         SwitchRow("Unlocking", s.unlock, icon = Icons.Rounded.LockOpen) { update { copy(unlock = it) } }
     }

@@ -30,6 +30,7 @@ class SystemSource(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private var ringerMode = audio.ringerMode
     private var dndOn = isDndOn()
+    private val headphones = HeadphoneSource(context) { flash(it) }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -60,7 +61,12 @@ class SystemSource(private val context: Context) {
             val name = device.productName?.toString()?.takeIf { it.isNotBlank() && it != Build.MODEL && !isWired }
                 ?: "Headphones"
             val kind = if (device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER) Kind.SPEAKER else Kind.HEADPHONES
-            flash(SystemEvent(kind, name, "Connected"))
+            val event = SystemEvent(kind, name, "Connected")
+            if (isWired) flash(event) else headphones.onConnected(event)
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (removed.any { it.isSink && it.type in EXTERNAL }) headphones.onDisconnected()
         }
     }
 
@@ -96,6 +102,7 @@ class SystemSource(private val context: Context) {
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        headphones.start()
         audio.registerAudioDeviceCallback(devices, handler)
         cameras.registerTorchCallback(torch, handler)
     }
@@ -103,6 +110,7 @@ class SystemSource(private val context: Context) {
     fun stop() {
         context.unregisterReceiver(receiver)
         audio.unregisterAudioDeviceCallback(devices)
+        headphones.stop()
         cameras.unregisterTorchCallback(torch)
         Island.remove(Torch.KEY)
     }

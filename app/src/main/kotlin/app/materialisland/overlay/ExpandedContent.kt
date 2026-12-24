@@ -80,6 +80,7 @@ import app.materialisland.island.Media
 import app.materialisland.island.Notice
 import app.materialisland.island.NoticeAction
 import app.materialisland.island.NoticeKind
+import app.materialisland.island.Presentation
 import app.materialisland.island.Torch
 import app.materialisland.service.NotificationService
 import app.materialisland.sources.TorchControl
@@ -91,13 +92,30 @@ fun openWidth(max: Dp = 420.dp): Dp {
     return with(LocalDensity.current) { minOf((g.windowWidth - 2 * g.margin).toDp(), max) }
 }
 
-/** Space around the content of an open island, enough to clear its round corners. */
-val OpenPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 22.dp)
+/** Space beside everything in an open island, enough to clear its round corners. */
+val OPEN_EDGE = 24.dp
+
+/** Space around what is below the camera row. */
+val OpenPadding = PaddingValues(start = OPEN_EDGE, end = OPEN_EDGE, top = 14.dp, bottom = OPEN_EDGE)
 
 /** Colour rising from the bottom edge. The top stays plain, so the camera blends in. */
-private fun Modifier.glow(color: Color) = background(
-    Brush.verticalGradient(0.3f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.24f)),
+fun Modifier.glow(color: Color) = background(
+    Brush.verticalGradient(0.3f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.24f * color.alpha)),
 )
+
+/** The colour an open item glows in. */
+@Composable
+fun Presentation.glowColor(): Color {
+    val accent = LocalIslandColors.current.accent
+    val item = (this as? Presentation.Expanded)?.item
+    return when {
+        item is Media -> item.accentOr(accent)
+        item !is Notice || item.kind == NoticeKind.MESSAGE -> accent.copy(alpha = 0f)
+        item.kind == NoticeKind.CALL -> Green
+        item.kind == NoticeKind.TIMER -> Amber
+        else -> item.accentOr(accent)
+    }
+}
 
 @Composable
 fun PeekContent(notice: Notice) {
@@ -105,7 +123,7 @@ fun PeekContent(notice: Notice) {
     Column(Modifier.width(width)) {
         CameraRow(width, lead = { AppName(notice) }, trail = { Caption("now") })
         Row(
-            Modifier.padding(start = 22.dp, end = 26.dp, top = 6.dp, bottom = 20.dp),
+            Modifier.padding(OpenPadding),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -130,7 +148,7 @@ private fun ExpandedMedia(media: Media) {
     val accent = media.accentOr(colors.accent)
     val onAccent = if (accent.luminance() > 0.4f) Color(0xFF16161A) else Color.White
     val width = openWidth()
-    Column(Modifier.width(width).glow(accent)) {
+    Column(Modifier.width(width)) {
         CameraRow(
             width,
             lead = { Caption(media.appName) },
@@ -244,13 +262,7 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
         onDispose { onTyping(false) }
     }
 
-    val glow = when (notice.kind) {
-        NoticeKind.CALL -> Green
-        NoticeKind.TIMER -> Amber
-        NoticeKind.MESSAGE -> Color.Transparent
-        else -> notice.accentOr(colors.accent)
-    }
-    Column(Modifier.width(width).then(if (glow == Color.Transparent) Modifier else Modifier.glow(glow))) {
+    Column(Modifier.width(width)) {
         CameraRow(width, lead = { AppName(notice) }, trail = { NoticeCorner(notice) })
         Column(
             Modifier.padding(OpenPadding),
@@ -261,7 +273,7 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NoticePicture(notice, 56.dp)
-                TitleAndText(notice.title, notice.text, textLines = 5, modifier = Modifier.weight(1f))
+                TitleAndText(notice.title, notice.text, textLines = 5, modifier = Modifier.weight(1f), titleLines = 2)
                 if (notice.chronometer != null) {
                     Text(
                         chronometerText(notice.chronometer),
@@ -317,7 +329,8 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
 private fun NoticeCorner(notice: Notice) {
     when {
         notice.incomingCall -> if (notice.text.isBlank()) Caption("Incoming call")
-        notice.shortText != null -> Label(notice.shortText, notice.accentOr(LocalIslandColors.current.accent))
+        // Navigation apps tend to repeat it in the title.
+        notice.shortText != null && notice.shortText !in notice.title && notice.shortText !in notice.text -> Label(notice.shortText, notice.accentOr(LocalIslandColors.current.accent))
         notice.progress != null -> Caption("${(notice.progress * 100).toInt()}%")
         notice.kind == NoticeKind.MESSAGE -> Caption("now")
     }
@@ -466,6 +479,7 @@ private fun TitleAndText(
     text: String,
     textLines: Int,
     modifier: Modifier = Modifier,
+    titleLines: Int = 1,
     large: Boolean = false,
 ) {
     val type = MaterialTheme.typography
@@ -475,7 +489,7 @@ private fun TitleAndText(
             title,
             style = (if (large) type.titleLarge else type.titleMedium).copy(fontWeight = FontWeight.SemiBold),
             color = colors.content,
-            maxLines = 1,
+            maxLines = titleLines,
             overflow = TextOverflow.Ellipsis,
         )
         if (text.isNotBlank()) {
@@ -491,10 +505,10 @@ private fun TitleAndText(
 }
 
 @Composable
-fun Caption(text: String) = Text(
+fun Caption(text: String, color: Color = LocalIslandColors.current.muted) = Text(
     text,
     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-    color = LocalIslandColors.current.muted,
+    color = color,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
 )

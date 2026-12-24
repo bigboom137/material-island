@@ -19,11 +19,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,17 +37,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialisland.island.Island
+import app.materialisland.island.IslandState
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.Torch
+import app.materialisland.sources.HEADPHONES_LOW
 import app.materialisland.sources.TorchControl
 import app.materialisland.sources.appIcon
 import app.materialisland.sources.appLabel
 import app.materialisland.sources.openApp
+import app.materialisland.sources.refreshHeadphones
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +60,17 @@ import kotlinx.coroutines.launch
 
 /** Volume, brightness, a few system shortcuts and the user's own apps. */
 @Composable
+private fun HeadphoneLevel(headphones: IslandState.Headphones) = Row(
+    Modifier.clearAndSetSemantics { contentDescription = "${headphones.name}, ${headphones.battery}%" },
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val color = if (headphones.battery <= HEADPHONES_LOW) Red else LocalIslandColors.current.muted
+    Icon(Icons.Rounded.Headphones, null, Modifier.size(16.dp), color)
+    Caption("${headphones.battery}%", color)
+}
+
+@Composable
 fun PanelContent() {
     val context = LocalContext.current
     val state by Island.state.collectAsStateWithLifecycle()
@@ -61,9 +78,10 @@ fun PanelContent() {
     val torchOn = state.live.any { it is Torch }
     val torch = remember { TorchControl(context) }
     val width = openWidth()
+    LaunchedEffect(Unit) { context.refreshHeadphones() }
 
     Column(Modifier.width(width)) {
-        CameraRow(width, lead = { Caption("Quick panel") }, trail = {})
+        CameraRow(width, lead = { Caption("Quick panel") }, trail = { state.device.headphones?.let { HeadphoneLevel(it) } })
         Column(
             Modifier.padding(OpenPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
