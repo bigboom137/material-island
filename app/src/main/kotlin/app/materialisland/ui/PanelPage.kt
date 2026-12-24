@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.RingVolume
@@ -35,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.materialisland.island.GestureAction
+import app.materialisland.island.Gestures
 import app.materialisland.island.Island
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.PanelButton
@@ -42,8 +45,8 @@ import app.materialisland.island.PanelSlider
 import app.materialisland.island.PanelTop
 import app.materialisland.island.moved
 import app.materialisland.overlay.icon
+import app.materialisland.service.CloudiveLink
 import app.materialisland.sources.Missing
-import app.materialisland.sources.PanelActions
 import app.materialisland.sources.appLabel
 
 private enum class Picking { BUTTONS, APPS }
@@ -51,12 +54,21 @@ private enum class Picking { BUTTONS, APPS }
 private const val NEEDS_PERMISSION = "Tap to allow it, or it stays hidden"
 
 @Composable
-fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> Unit) = PageFrame("Quick panel", onBack) {
+fun PanelPage(
+    s: IslandSettings,
+    access: Access,
+    update: Update,
+    onGestures: () -> Unit,
+    onBack: () -> Unit,
+) = PageFrame("Quick panel", onBack) {
     val context = LocalContext.current
     var picking by remember { mutableStateOf<Picking?>(null) }
-    // Asked again whenever the user comes back from granting something.
-    val missing = remember(access) { PanelActions(context).let { actions -> PanelButton.entries.associateWith(actions::missing) } }
-    val buttons = s.panelButtons.filter { missing[it] != Missing.HARDWARE }
+    val missing = rememberMissing(access)
+    val offered = PanelButton.entries.filter { missing[it] != Missing.HARDWARE }
+    fun List<PanelButton>.usable() = filter { it in offered }
+    val buttons = s.panelButtons.usable()
+    // Works from the latest list and not the one on the screen, which may lag behind quick taps.
+    fun change(how: List<PanelButton>.() -> List<PanelButton>) = update { copy(panelButtons = panelButtons.usable().how()) }
 
     if (access.accessibility && s.enabled) {
         FilledTonalButton(Island::openPanel, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open the panel") }
@@ -66,17 +78,14 @@ fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             key(button) {
                 ButtonRow(
                     button,
-                    allow = when (missing[button]) {
-                        Missing.SYSTEM_SETTINGS -> context::openBrightnessAccess
-                        Missing.DND_ACCESS -> context::openDndAccess
-                        else -> null
-                    },
-                    onUp = if (index == 0) null else ({ update { copy(panelButtons = buttons.moved(button, -1)) } }),
-                    onDown = if (index == buttons.lastIndex) null else ({ update { copy(panelButtons = buttons.moved(button, 1)) } }),
+                    allow = missing[button]?.let(context::allowing),
+                    onUp = if (index == 0) null else ({ change { moved(button, -1) } }),
+                    onDown = if (index == buttons.lastIndex) null else ({ change { moved(button, 1) } }),
+                    onRemove = { change { this - button } },
                 )
             }
         }
-        LinkRow("Choose buttons", "Up to ${IslandSettings.MAX_PANEL_BUTTONS}") { picking = Picking.BUTTONS }
+        LinkRow("Add or remove buttons", "${buttons.size} of ${offered.size} in the panel") { picking = Picking.BUTTONS }
         if (buttons.isNotEmpty()) {
             SwitchRow("Names under the buttons", s.panelButtonNames) { update { copy(panelButtonNames = it) } }
         }
@@ -88,24 +97,30 @@ fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             }
         }
         if (PanelSlider.BRIGHTNESS in s.panelSliders && !access.brightness) {
-            LinkRow("Allow changing the brightness", "Until then, its slider stays hidden", context::openBrightnessAccess)
+            LinkRow("Allow changing the brightness", "Until then, its slider stays hidden", onClick = context::openBrightnessAccess)
         }
     }
     Section("Apps") {
         val names = remember(s.shortcuts) { s.shortcuts.map(context::appLabel) }
-        LinkRow("Choose apps", names.joinToString().ifEmpty { "None yet" }) { picking = Picking.APPS }
+        LinkRow("Add or remove apps", names.joinToString().ifEmpty { "None yet" }) { picking = Picking.APPS }
         if (s.shortcuts.isNotEmpty()) {
             SwitchRow("Names under the apps", s.shortcutNames) { update { copy(shortcutNames = it) } }
+        }
+    }
+    if (s.cloudive && remember { CloudiveLink.isInstalled(context) }) {
+        Section("Cloudive") {
+            SwitchRow("Ask and talk", s.panelCloudive, "Shown while Cloudive is on") { update { copy(panelCloudive = it) } }
         }
     }
     Section("Beside the camera") {
         ChoiceRow("Show the", PanelTop.entries, s.panelTop, { it.label }) { update { copy(panelTop = it) } }
         SwitchRow("Phone battery", s.panelBattery) { update { copy(panelBattery = it) } }
+        SwitchRow("Headphone battery", s.panelHeadphones, "While headphones that report it are connected") {
+            update { copy(panelHeadphones = it) }
+        }
     }
     Section("Opening and closing") {
-        SwitchRow("Open from the camera", s.panelFromCamera, "Tap or hold the camera when nothing is showing") {
-            update { copy(panelFromCamera = it) }
-        }
+        LinkRow("Opens with", s.panelOpeners(), onClick = onGestures)
         ChoiceRow(
             "Close when not touched for",
             CLOSE_SECONDS,
@@ -116,9 +131,10 @@ fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
 
     when (picking) {
         Picking.BUTTONS -> ButtonPicker(
-            PanelButton.entries.filter { missing[it] != Missing.HARDWARE },
+            offered,
             buttons,
-            onToggle = { update { copy(panelButtons = if (it in buttons) buttons - it else buttons + it) } },
+            allowing = { missing[it]?.let(context::allowing) },
+            onToggle = { change { if (it in this) this - it else this + it } },
             onClose = { picking = null },
         )
         Picking.APPS -> AppPicker(
@@ -132,6 +148,16 @@ fun PanelPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
     }
 }
 
+/** The gestures that open the panel, in words. */
+private fun IslandSettings.panelOpeners(): String {
+    fun Gestures.openers(place: String) = filterValues { it == GestureAction.PANEL }.keys
+        .joinToString(" or ") { it.label.lowercase() }
+        .let { if (it.isEmpty()) null else "$it on $place" }
+    return listOfNotNull(islandGestures.openers("the island"), cameraGestures.openers("the camera"))
+        .joinToString(", ").replaceFirstChar(Char::uppercase)
+        .ifEmpty { "No gesture. Tap to choose one" }
+}
+
 private val CLOSE_SECONDS = listOf(0, 5, 10, 30)
 
 private val PanelSlider.icon
@@ -142,9 +168,15 @@ private val PanelSlider.icon
         PanelSlider.BRIGHTNESS -> Icons.Rounded.BrightnessMedium
     }
 
-/** One of the chosen buttons, with arrows to change its place. [allow] is set while it lacks a permission. */
+/** One of the chosen buttons, with arrows to change its place and a cross to take it out. [allow] is set while it lacks a permission. */
 @Composable
-private fun ButtonRow(button: PanelButton, allow: (() -> Unit)?, onUp: (() -> Unit)?, onDown: (() -> Unit)?) = RowSurface {
+private fun ButtonRow(
+    button: PanelButton,
+    allow: (() -> Unit)?,
+    onUp: (() -> Unit)?,
+    onDown: (() -> Unit)?,
+    onRemove: () -> Unit,
+) = RowSurface {
     Row(
         Modifier
             .then(if (allow != null) Modifier.clickable(role = Role.Button, onClick = allow) else Modifier)
@@ -160,6 +192,7 @@ private fun ButtonRow(button: PanelButton, allow: (() -> Unit)?, onUp: (() -> Un
         IconButton({ onDown?.invoke() }, enabled = onDown != null) {
             Icon(Icons.Rounded.KeyboardArrowDown, "Move ${button.label} later")
         }
+        IconButton(onRemove) { Icon(Icons.Rounded.Close, "Remove ${button.label}") }
     }
 }
 
@@ -167,22 +200,26 @@ private fun ButtonRow(button: PanelButton, allow: (() -> Unit)?, onUp: (() -> Un
 private fun ButtonPicker(
     options: List<PanelButton>,
     selected: List<PanelButton>,
+    allowing: (PanelButton) -> (() -> Unit)?,
     onToggle: (PanelButton) -> Unit,
     onClose: () -> Unit,
 ) = ModalBottomSheet(onDismissRequest = onClose) {
     Column {
         Text(
-            "Pick up to ${IslandSettings.MAX_PANEL_BUTTONS} buttons",
+            "Buttons in the panel",
             Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
             style = MaterialTheme.typography.titleLarge,
         )
         LazyColumn {
             items(options, key = { it.name }) { button ->
                 val checked = button in selected
-                val enabled = checked || selected.size < IslandSettings.MAX_PANEL_BUTTONS
+                val allow = allowing(button)
                 Row(
                     Modifier
-                        .toggleable(checked, enabled, Role.Checkbox) { onToggle(button) }
+                        .toggleable(checked, role = Role.Checkbox) { on ->
+                            onToggle(button)
+                            if (on) allow?.invoke()
+                        }
                         .fillMaxWidth()
                         .heightIn(min = 60.dp)
                         .padding(horizontal = 24.dp),
@@ -190,8 +227,8 @@ private fun ButtonPicker(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(button.icon(), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(button.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Checkbox(checked, onCheckedChange = null, enabled = enabled)
+                    PickerText(button.label, if (allow != null) ASKS_PERMISSION else null, Modifier.weight(1f))
+                    Checkbox(checked, onCheckedChange = null)
                 }
             }
         }

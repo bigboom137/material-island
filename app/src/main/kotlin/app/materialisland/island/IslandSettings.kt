@@ -2,10 +2,6 @@ package app.materialisland.island
 
 enum class IslandStyle(val label: String) { BLACK("Black"), TINTED("Tinted"), VIVID("Vivid") }
 
-enum class TapAction(val label: String) { EXPAND("Expand"), OPEN_APP("Open app") }
-
-enum class HoldAction(val label: String) { PANEL("Quick panel"), EXPAND("Expand"), NOTHING("Nothing") }
-
 data class IslandSettings(
     val enabled: Boolean = true,
 
@@ -22,11 +18,9 @@ data class IslandSettings(
     /** Open cards take on some of the colour of what they show. */
     val glow: Boolean = true,
 
-    val tapAction: TapAction = TapAction.EXPAND,
-    /** What holding the closed island does. Holding the bare camera always opens the quick panel. */
-    val holdAction: HoldAction = HoldAction.PANEL,
-    /** Touching the camera opens the quick panel while nothing is showing. */
-    val panelFromCamera: Boolean = true,
+    val islandGestures: Gestures = ISLAND_GESTURES,
+    /** On the camera, while nothing is showing. */
+    val cameraGestures: Gestures = CAMERA_GESTURES,
     val haptics: Boolean = true,
     val popupSeconds: Int = 5,
     /** How long phone events such as charging stay. */
@@ -67,9 +61,17 @@ data class IslandSettings(
     val panelSliders: Set<PanelSlider> = setOf(PanelSlider.MEDIA, PanelSlider.BRIGHTNESS),
     val panelTop: PanelTop = PanelTop.TITLE,
     val panelBattery: Boolean = false,
+    val panelHeadphones: Boolean = true,
+    /** The buttons for asking Cloudive something, if it is there. */
+    val panelCloudive: Boolean = true,
     /** Seconds without a touch before the quick panel closes; 0 leaves it open. */
     val panelCloseSeconds: Int = 0,
 ) {
+    /** Otherwise touches on the bare camera are left to the status bar. */
+    val cameraTakesTouches get() = cameraGestures.values.any { it != GestureAction.NOTHING }
+
+    val panelAsksCloudive get() = cloudive && panelCloudive
+
     fun allows(item: IslandItem): Boolean = when (item) {
         is Media -> media && item.pkg !in mutedApps
         is Notice -> item.pkg !in mutedApps && when (item.kind) {
@@ -88,6 +90,5 @@ data class IslandSettings(
 
     companion object {
         const val MAX_SHORTCUTS = 10
-        const val MAX_PANEL_BUTTONS = 8
     }
 }

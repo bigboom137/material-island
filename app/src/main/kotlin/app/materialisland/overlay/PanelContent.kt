@@ -103,7 +103,7 @@ fun panelHeightDp(s: IslandSettings, fontScale: Float): Int {
     val buttons = rows(s.panelButtons.size, panelColumns(s.panelButtons.size)) * (66 + if (s.panelButtonNames) text else 0f)
     val apps = rows(s.shortcuts.size, APPS_PER_ROW) * (66 + if (s.shortcutNames) text else 0f)
     // The rest is the island's own place on the screen, the camera row, the padding and the shadow.
-    return (180 + s.panelSliders.size * 66 + buttons + apps + if (s.cloudive) 66 else 0).roundToInt()
+    return (180 + s.panelSliders.size * 66 + buttons + apps + if (s.panelAsksCloudive) 66 else 0).roundToInt()
 }
 
 /** Volume, brightness, buttons and the user's own apps. Which ones is up to the settings. */
@@ -151,7 +151,7 @@ fun PanelContent() {
             lead = { Caption(remember(settings.panelTop, tick) { context.topText(settings.panelTop) }) },
             trail = {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    state.device.headphones?.let { HeadphoneLevel(it) }
+                    if (settings.panelHeadphones) state.device.headphones?.let { HeadphoneLevel(it) }
                     if (settings.panelBattery) PhoneLevel(remember(tick) { context.batteryPercent() })
                 }
             },
@@ -178,7 +178,7 @@ fun PanelContent() {
             }
             Buttons(settings, actions, torchOn = state.live.any { it is Torch }, tick)
             val cloudive by CloudiveLink.connected.collectAsStateWithLifecycle()
-            if (cloudive && settings.cloudive) AskCloudive()
+            if (cloudive && settings.panelAsksCloudive) AskCloudive()
             Apps(settings)
         }
     }

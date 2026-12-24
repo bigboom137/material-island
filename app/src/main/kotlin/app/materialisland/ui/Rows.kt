@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -122,15 +124,19 @@ fun InfoRow(title: String, detail: String) = RowSurface {
 }
 
 @Composable
-fun LinkRow(title: String, detail: String, onClick: () -> Unit) = RowSurface {
-    Texts(
-        title,
-        detail,
+fun LinkRow(title: String, detail: String, icon: ImageVector? = null, onClick: () -> Unit) = RowSurface {
+    Row(
         Modifier
             .clickable(role = Role.Button, onClick = onClick)
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    )
+            .heightIn(min = 72.dp)
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Texts(title, detail, Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -187,5 +193,16 @@ fun Texts(title: String, detail: String?, modifier: Modifier = Modifier) = Colum
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+const val ASKS_PERMISSION = "Asks for a permission first"
+
+/** The text of one choice in a sheet. */
+@Composable
+fun PickerText(label: String, detail: String?, modifier: Modifier = Modifier) = Column(modifier) {
+    Text(label, style = MaterialTheme.typography.bodyLarge)
+    if (detail != null) {
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

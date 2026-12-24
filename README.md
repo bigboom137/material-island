@@ -24,27 +24,30 @@ Each type can be switched off. Under Apps, you can hide the island while chosen 
 
 ## Gestures
 
-| Gesture | Result |
-| --- | --- |
-| Tap | Expand an activity, or open its app if you choose that in settings. Opens the app from an expanded activity or message. On the bare camera, opens the quick panel. |
-| Hold the closed island | Open the quick panel. Under Behaviour you can make it expand the activity instead, or do nothing. |
-| Hold the bare camera | Open the quick panel |
-| Swipe down | Expand, or open the quick panel from the bare camera |
-| Swipe up | Close, or clear what is showing |
-| Swipe sideways | Switch between activities, or clear a message |
-| Tap outside | Close |
+Under Gestures in the settings, you choose what each one does. This is how they start out:
 
-You can turn off opening the quick panel from the bare camera under Quick panel, if it gets in the way of the status bar.
+| Gesture | On the closed island | On the camera, when nothing is showing |
+| --- | --- | --- |
+| Tap | Expand | Open the quick panel |
+| Double tap | Nothing | Nothing |
+| Hold | Open the quick panel | Open the quick panel |
+| Swipe down | Expand | Open the quick panel |
+| Swipe up | Clear what is showing | |
+| Swipe left or right | Switch between activities | Nothing |
+
+Each can also open the app, play or pause, skip a track, or do what any of the quick panel's buttons does, such as the flashlight, a screenshot or locking the screen. The music ones work on whatever played last, even with nothing on the island. If every gesture on the camera is set to "Nothing", touches there go to the status bar.
+
+Open cards always work the same, so there is always a way out of them: tap to open the app, swipe sideways to switch, and swipe up or tap outside to close.
 
 ## Quick panel
 
 You choose what is in it, under Quick panel in the settings:
 
-- **Buttons:** up to eight, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps and the power menu.
+- **Buttons:** as many as you like, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps and the power menu.
 - **Sliders:** media, ring and alarm volume, and brightness.
 - **Apps:** up to ten.
 - **Cloudive:** while it is turned on, a button to ask it something and one to talk to it.
-- **Beside the camera:** a title, the time or the date, and the phone's battery.
+- **Beside the camera:** a title, the time or the date, and the battery of the phone and of your headphones.
 
 It can also close by itself after a while without a touch.
 

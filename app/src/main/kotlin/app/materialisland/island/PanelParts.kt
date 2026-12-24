@@ -26,8 +26,12 @@ enum class PanelSlider(val label: String) {
 /** What the panel says beside the camera. */
 enum class PanelTop(val label: String) { TITLE("Title"), TIME("Time"), DATE("Date") }
 
-/** How many buttons go in each row: one row while they fit, then two even ones. */
-fun panelColumns(buttons: Int): Int = if (buttons <= 4) buttons.coerceAtLeast(1) else (buttons + 1) / 2
+/** How many buttons go in each row: as few rows of up to four as possible, filled evenly. */
+fun panelColumns(buttons: Int): Int {
+    if (buttons == 0) return 1
+    val rows = (buttons + 3) / 4
+    return (buttons + rows - 1) / rows
+}
 
 /** The same list with [item] one place earlier (-1) or later (1), if there is such a place. */
 fun <T> List<T>.moved(item: T, by: Int): List<T> {

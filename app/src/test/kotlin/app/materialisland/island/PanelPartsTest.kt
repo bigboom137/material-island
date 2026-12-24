@@ -2,7 +2,6 @@ package app.materialisland.island
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PanelPartsTest {
@@ -34,8 +33,7 @@ class PanelPartsTest {
     }
 
     @Test
-    fun `buttons fill at most two rows of four`() {
-        assertEquals(listOf(1, 1, 2, 3, 4, 3, 3, 4, 4), (0..IslandSettings.MAX_PANEL_BUTTONS).map(::panelColumns))
-        assertTrue(PanelButton.entries.size > IslandSettings.MAX_PANEL_BUTTONS)
+    fun `buttons fill as few rows as they can, evenly`() {
+        assertEquals(listOf(1, 1, 2, 3, 4, 3, 3, 4, 4, 3, 4, 4, 4, 4, 4, 4), (0..15).map(::panelColumns))
     }
 }

@@ -1,61 +1,130 @@
 package app.materialisland.overlay
 
 import android.content.Context
+import android.media.AudioManager
+import android.view.KeyEvent
 import app.materialisland.island.CloudiveTask
-import app.materialisland.island.HoldAction
+import app.materialisland.island.Gesture
+import app.materialisland.island.GestureAction
 import app.materialisland.island.Island
 import app.materialisland.island.IslandItem
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.LiveItem
 import app.materialisland.island.Media
 import app.materialisland.island.Notice
+import app.materialisland.island.PanelButton
 import app.materialisland.island.Presentation
 import app.materialisland.island.SystemEvent
-import app.materialisland.island.TapAction
 import app.materialisland.island.Torch
 import app.materialisland.service.CloudiveLink
 import app.materialisland.service.NotificationService
+import app.materialisland.sources.PanelActions
 import app.materialisland.sources.TorchControl
 
-/** What a tap on the island does, whether it comes from a finger or a screen reader. */
-fun Presentation.tap(settings: IslandSettings) {
-    when (this) {
-        Presentation.Idle -> Island.openPanel()
-        is Presentation.Compact -> when {
-            // The panel has the number behind the ring.
-            item is SystemEvent && item.kind == SystemEvent.Kind.HEADPHONES && item.level != null -> Island.openPanel()
-            item !is LiveItem -> Island.clearFlash()
-            settings.tapAction == TapAction.OPEN_APP && item.pkg != null -> openItem(item)
-            else -> Island.expand(item.key)
-        }
-        is Presentation.Peek -> openItem(notice)
-        is Presentation.Expanded -> openItem(item)
-        Presentation.Panel, Presentation.Hidden -> Unit
+/**
+ * What [gesture] does here. The user decides for the closed island and the bare camera. Whatever has text
+ * to read always works the same, so that there is a way out of it.
+ */
+fun Presentation.actionFor(gesture: Gesture, settings: IslandSettings): GestureAction = when (this) {
+    Presentation.Hidden -> null
+    Presentation.Idle -> settings.cameraGestures[gesture]
+    is Presentation.Compact -> settings.islandGestures[gesture]
+    is Presentation.Peek -> when (gesture) {
+        Gesture.TAP -> GestureAction.OPEN_APP
+        Gesture.SWIPE_DOWN -> GestureAction.EXPAND
+        Gesture.SWIPE_UP, Gesture.SWIPE_LEFT, Gesture.SWIPE_RIGHT -> GestureAction.CLEAR
+        else -> null
     }
+    is Presentation.Expanded -> when (gesture) {
+        Gesture.TAP -> GestureAction.OPEN_APP
+        Gesture.SWIPE_UP -> GestureAction.CLEAR
+        Gesture.SWIPE_LEFT, Gesture.SWIPE_RIGHT -> GestureAction.SWITCH
+        else -> null
+    }
+    Presentation.Panel -> GestureAction.CLEAR.takeIf { gesture == Gesture.SWIPE_UP }
+} ?: GestureAction.NOTHING
+
+/** Does what [gesture] is for, whether it comes from a finger or a screen reader. Returns whether that was anything. */
+fun Presentation.perform(gesture: Gesture, context: Context, settings: IslandSettings): Boolean {
+    val action = actionFor(gesture, settings)
+    if (action != GestureAction.SWITCH) return perform(action, context)
+    // With nothing passing through, the swipe itself already slid to the next one.
+    val clears = Island.state.value.flash != null
+    Island.cycle(if (gesture == Gesture.SWIPE_RIGHT) -1 else 1, settings)
+    return clears
 }
 
-/** What holding the island does. Returns whether that was anything. */
-fun Presentation.hold(settings: IslandSettings): Boolean {
-    when (this) {
-        Presentation.Idle -> Island.openPanel()
-        is Presentation.Compact -> when (settings.holdAction) {
-            HoldAction.PANEL -> Island.openPanel()
-            HoldAction.EXPAND -> if (item is LiveItem) Island.expand(item.key) else return false
-            HoldAction.NOTHING -> return false
+private fun Presentation.perform(action: GestureAction, context: Context): Boolean {
+    val item = item
+    when (action) {
+        GestureAction.NOTHING, GestureAction.SWITCH -> return false
+        GestureAction.PANEL -> {
+            if (Island.state.value.device.locked) return false
+            Island.openPanel()
         }
-        else -> return false
+        GestureAction.EXPAND -> expand(item ?: return false)
+        GestureAction.OPEN_APP -> when {
+            item == null -> return false
+            this is Presentation.Compact && item.pkg == null -> expand(item)
+            else -> openItem(item)
+        }
+        GestureAction.CLEAR -> when (this) {
+            is Presentation.Compact -> if (item is LiveItem) Island.dismiss(item.key) else Island.clearFlash()
+            is Presentation.Peek -> Island.clearFlash()
+            is Presentation.Expanded, Presentation.Panel -> Island.collapse()
+            else -> return false
+        }
+        GestureAction.PLAY_PAUSE, GestureAction.NEXT, GestureAction.PREVIOUS -> control(action, item as? Media, context)
+        else -> return press(action.button ?: return false, context)
     }
     return true
 }
 
-/** What pulling down on the island does. */
-fun Presentation.pullDown() {
-    when (this) {
-        Presentation.Idle -> Island.openPanel()
-        is Presentation.Compact -> if (item is LiveItem) Island.expand(item.key)
-        is Presentation.Peek -> Island.expand()
-        else -> Unit
+private val Presentation.item: IslandItem?
+    get() = when (this) {
+        is Presentation.Compact -> item
+        is Presentation.Peek -> notice
+        is Presentation.Expanded -> item
+        else -> null
     }
+
+private fun Presentation.expand(item: IslandItem) = when {
+    this is Presentation.Peek -> Island.expand()
+    item is LiveItem -> Island.expand(item.key)
+    // The panel has the number behind the ring.
+    item is SystemEvent && item.kind == SystemEvent.Kind.HEADPHONES && item.level != null -> Island.openPanel()
+    // Nothing more to see.
+    else -> Island.clearFlash()
+}
+
+/** Controls what is showing, or else what is playing, or else whatever played last. */
+private fun control(action: GestureAction, shown: Media?, context: Context) {
+    val all = Island.state.value.live.filterIsInstance<Media>()
+    val controls = (shown ?: all.lastOrNull { it.playing } ?: all.lastOrNull())?.controls
+    if (controls != null) {
+        when (action) {
+            GestureAction.NEXT -> controls.next()
+            GestureAction.PREVIOUS -> controls.previous()
+            else -> controls.playPause()
+        }
+        return
+    }
+    val key = when (action) {
+        GestureAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+        GestureAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+    }
+    val audio = context.getSystemService(AudioManager::class.java)
+    audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+    audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+}
+
+private fun press(button: PanelButton, context: Context): Boolean {
+    val actions = PanelActions(context)
+    if (actions.missing(button) != null) return false
+    val on = if (button == PanelButton.LIGHT) Island.state.value.live.any { it is Torch } else actions.isOn(button)
+    actions.press(button, on)
+    return true
 }
 
 private fun openItem(item: IslandItem) {
@@ -70,7 +139,7 @@ private fun openItem(item: IslandItem) {
 }
 
 fun Presentation.spokenText(): String = when (this) {
-    Presentation.Hidden, Presentation.Idle -> "Island. Opens the quick panel"
+    Presentation.Hidden, Presentation.Idle -> "Island"
     is Presentation.Compact -> item.spokenText()
     is Presentation.Peek -> notice.spokenText()
     is Presentation.Expanded -> item.spokenText()
@@ -86,15 +155,9 @@ private fun IslandItem.spokenText(): String = when (this) {
 }
 
 /** Everything else the island offers in this state, for services that cannot reach the buttons. */
-fun Presentation.spokenActions(context: Context): List<Pair<String, () -> Unit>> {
-    val item = when (this) {
-        is Presentation.Compact -> item
-        is Presentation.Peek -> notice
-        is Presentation.Expanded -> item
-        else -> null
-    }
+fun Presentation.spokenActions(context: Context, settings: IslandSettings): List<Pair<String, () -> Unit>> {
     return buildList {
-        when (item) {
+        when (val item = item) {
             is Media -> {
                 add((if (item.playing) "Pause" else "Play") to item.controls::playPause)
                 if (item.canSkipNext) add("Next" to item.controls::next)
@@ -116,6 +179,15 @@ fun Presentation.spokenActions(context: Context): List<Pair<String, () -> Unit>>
             is Presentation.Peek -> add("Expand" to { Island.expand() })
             is Presentation.Expanded, Presentation.Panel -> add("Close" to { Island.collapse() })
             else -> Unit
+        }
+        // What the user put on the other gestures. A plain tap is offered anyway.
+        if (this@spokenActions is Presentation.Compact || this@spokenActions == Presentation.Idle) {
+            val offered = setOf(
+                GestureAction.NOTHING, GestureAction.SWITCH, GestureAction.CLEAR, actionFor(Gesture.TAP, settings),
+            )
+            Gesture.entries.map { actionFor(it, settings) }.distinct()
+                .filterNot { it in offered || (it.isMusic && item is Media) }
+                .forEach { action -> add(action.label to { perform(action, context) }) }
         }
     }
 }

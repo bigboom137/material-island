@@ -1,6 +1,7 @@
 package app.materialisland.ui
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -20,12 +21,21 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialisland.island.PanelButton
 import app.materialisland.service.IslandService
 import app.materialisland.service.NotificationService
+import app.materialisland.sources.Missing
+import app.materialisland.sources.PanelActions
 import app.materialisland.sources.canReadHeadphones
 import app.materialisland.sources.refreshHeadphones
 
-data class Access(val accessibility: Boolean, val notifications: Boolean, val brightness: Boolean, val headphones: Boolean)
+data class Access(
+    val accessibility: Boolean,
+    val notifications: Boolean,
+    val brightness: Boolean,
+    val doNotDisturb: Boolean,
+    val headphones: Boolean,
+)
 
 /** What the user has granted, re-read whenever they come back from system settings. */
 @Composable
@@ -35,12 +45,27 @@ fun rememberAccess(): Access {
         accessibility = false,
         notifications = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
         brightness = Settings.System.canWrite(context),
+        doNotDisturb = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
         headphones = context.canReadHeadphones(),
     )
     var access by remember { mutableStateOf(read()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = read() }
     val running by IslandService.running.collectAsStateWithLifecycle()
     return access.copy(accessibility = running)
+}
+
+/** What the quick panel's buttons lack at the moment. Asked again once the user has granted something. */
+@Composable
+fun rememberMissing(access: Access): Map<PanelButton, Missing?> {
+    val context = LocalContext.current
+    return remember(access) { PanelActions(context).let { actions -> PanelButton.entries.associateWith(actions::missing) } }
+}
+
+/** Where the user can grant what is [missing], if it can be granted. */
+fun Context.allowing(missing: Missing): (() -> Unit)? = when (missing) {
+    Missing.SYSTEM_SETTINGS -> ::openBrightnessAccess
+    Missing.DND_ACCESS -> ::openDndAccess
+    Missing.HARDWARE -> null
 }
 
 fun Context.openAccessibilitySettings() = open(

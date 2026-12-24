@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -37,7 +38,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import app.materialisland.island.Gesture
+import app.materialisland.island.GestureAction
 import app.materialisland.island.Island
+import app.materialisland.island.IslandSettings
 import app.materialisland.island.IslandState
 import app.materialisland.island.Presentation
 import app.materialisland.island.SettingsStore
@@ -83,6 +87,7 @@ class IslandOverlay(private val context: Context) {
     /** A reply is being written, so the canvas has the keyboard. */
     private var typing = false
 
+    private val session = TouchSession()
     private val canvas = CanvasView(context)
     private val touch = TouchView(context)
 
@@ -125,6 +130,7 @@ class IslandOverlay(private val context: Context) {
                     setContent {
                         IslandRoot(
                             cutout = cutout,
+                            touch = session,
                             onBounds = { bounds = it },
                             onTyping = ::setTyping,
                         )
@@ -145,14 +151,14 @@ class IslandOverlay(private val context: Context) {
             }
         }
         scope.launch {
-            combine(Island.state, SettingsStore.get(context).settings, ::present)
+            combine(Island.state, SettingsStore.get(context).settings) { state, settings -> present(state, settings) to settings }
                 .distinctUntilChanged()
-                .collect {
+                .collect { (it, settings) ->
                     val hidden = it == Presentation.Hidden
                     // Whatever was open must not spring back when the island returns.
                     if (hidden && touch.visibility == View.VISIBLE) Island.collapse()
                     touch.visibility = if (hidden) View.GONE else View.VISIBLE
-                    touch.describe(it)
+                    touch.describe(it, settings)
                 }
         }
     }
@@ -358,13 +364,15 @@ class IslandOverlay(private val context: Context) {
          * Screen readers skip windows that take no touches, so they never see the canvas. This view
          * speaks for it: one description, and an action for each thing the island offers.
          */
-        fun describe(p: Presentation) {
+        fun describe(p: Presentation, settings: IslandSettings) {
             shown = p
             contentDescription = p.spokenText()
-            setOnClickListener { p.tap(SettingsStore.get(context).settings.value) }
+            setOnClickListener { p.perform(Gesture.TAP, context, settings) }
+            val tap = p.actionFor(Gesture.TAP, settings).takeUnless { it == GestureAction.NOTHING }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, tap?.label, null)
             actionIds.forEach { ViewCompat.removeAccessibilityAction(this, it) }
             actionIds.clear()
-            p.spokenActions(context).take(MAX_SPOKEN_ACTIONS).forEach { (label, run) ->
+            p.spokenActions(context, settings).take(MAX_SPOKEN_ACTIONS).forEach { (label, run) ->
                 actionIds += ViewCompat.addAccessibilityAction(this, label) { _, _ -> run(); true }
             }
         }
@@ -385,6 +393,7 @@ class IslandOverlay(private val context: Context) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) CloudiveLink.touched()
             // This window moves during a gesture, so only the raw position can be trusted.
             canvas.getLocationOnScreen(canvasOrigin)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) session.spent = false
             val forwarded = MotionEvent.obtain(event)
             forwarded.offsetLocation(
                 event.rawX - canvasOrigin[0] - event.x,
@@ -399,7 +408,9 @@ class IslandOverlay(private val context: Context) {
                 MotionEvent.ACTION_DOWN -> downY = event.rawY
                 MotionEvent.ACTION_CANCEL -> {
                     val pulled = (event.rawY - downY) / resources.displayMetrics.density
-                    if (pulled > PULL_DISTANCE.value) shown.pullDown()
+                    if (pulled > PULL_DISTANCE.value && !session.spent) {
+                        shown.perform(Gesture.SWIPE_DOWN, context, SettingsStore.get(context).settings.value)
+                    }
                 }
             }
             return true

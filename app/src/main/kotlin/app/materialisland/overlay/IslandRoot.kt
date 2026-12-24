@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialisland.island.Gesture
+import app.materialisland.island.GestureAction
 import app.materialisland.island.Island
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.LiveItem
@@ -85,9 +87,15 @@ import kotlinx.coroutines.launch
 val LocalIslandColors = staticCompositionLocalOf<IslandColors> { error("Outside the island") }
 val LocalGeometry = staticCompositionLocalOf<IslandGeometry> { error("Outside the island") }
 
+/** One touch, from the finger going down until it lifts. */
+class TouchSession {
+    /** It has already done something, so however it goes on, that is no second gesture. */
+    var spent = false
+}
+
 /** The whole overlay. [onBounds] receives the area that should take touches. */
 @Composable
-fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) -> Unit) {
+fun IslandRoot(cutout: Cutout, touch: TouchSession, onBounds: (IntRect) -> Unit, onTyping: (Boolean) -> Unit) {
     val store = SettingsStore.get(LocalContext.current)
     val settings by store.settings.collectAsStateWithLifecycle()
     val state by Island.state.collectAsStateWithLifecycle()
@@ -107,7 +115,7 @@ fun IslandRoot(cutout: Cutout, onBounds: (IntRect) -> Unit, onTyping: (Boolean) 
             LocalContentColor provides colors.content,
         ) {
             Box(Modifier.fillMaxSize().onSizeChanged { windowWidth = it.width }) {
-                if (windowWidth > 0) IslandScene(presentation, pages, settings, geometry, onBounds, onTyping)
+                if (windowWidth > 0) IslandScene(presentation, pages, settings, geometry, touch, onBounds, onTyping)
             }
         }
     }
@@ -119,6 +127,7 @@ private fun IslandScene(
     pages: List<String>,
     settings: IslandSettings,
     geometry: IslandGeometry,
+    touch: TouchSession,
     onBounds: (IntRect) -> Unit,
     onTyping: (Boolean) -> Unit,
 ) {
@@ -167,7 +176,7 @@ private fun IslandScene(
             ) {
                 (second ?: lastSecond)?.takeIf { split > 0.01f }?.let { Bubble(it) }
             }
-            Pill(shown, pages, settings, geometry, appear = { appear }, onTyping, onPlaced = {
+            Pill(shown, pages, settings, geometry, touch, appear = { appear }, onTyping, onPlaced = {
                 touchArea.pill = it
                 onBounds(touchArea.rect())
             })
@@ -237,12 +246,14 @@ private fun Pill(
     pages: List<String>,
     settings: IslandSettings,
     geometry: IslandGeometry,
+    touch: TouchSession,
     appear: () -> Float,
     onTyping: (Boolean) -> Unit,
     onPlaced: (IntRect) -> Unit,
 ) {
     val colors = LocalIslandColors.current
     val density = LocalDensity.current.density
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(shown)
@@ -255,55 +266,54 @@ private fun Pill(
     val glow by animateColorAsState(shown.glowColor().let { if (settings.glow) it else it.copy(alpha = 0f) }, label = "glow")
 
     val buzz = { type: HapticFeedbackType -> if (prefs.haptics) haptics.performHapticFeedback(type) }
-    val tap = {
-        buzz(HapticFeedbackType.ContextClick)
-        current.tap(prefs)
+    val run = { gesture: Gesture, feel: HapticFeedbackType ->
+        val did = current.perform(gesture, context, prefs)
+        if (did) buzz(feel)
+        did
     }
     val swipe = { total: Offset ->
-        // Small, because there is hardly any screen above the island to swipe into.
-        val threshold = 8 * density
-        val vertical = abs(total.y) > abs(total.x)
-        val p = current
-        when {
-            maxOf(abs(total.x), abs(total.y)) < threshold -> Unit
-            vertical && total.y > 0 -> p.pullDown()
-            vertical -> when (p) {
-                is Presentation.Compact -> if (p.item is LiveItem) Island.dismiss(p.item.key) else Island.clearFlash()
-                is Presentation.Peek -> Island.clearFlash()
-                is Presentation.Expanded, Presentation.Panel -> Island.collapse()
-                else -> Unit
+        val gesture = when {
+            abs(total.y) > abs(total.x) -> when {
+                // Small, because there is hardly any screen above the island to swipe into.
+                abs(total.y) < 8 * density -> null
+                total.y > 0 -> Gesture.SWIPE_DOWN
+                else -> Gesture.SWIPE_UP
             }
-            p is Presentation.Peek -> Island.clearFlash()
-            else -> Island.cycle(if (total.x < 0) 1 else -1, prefs)
+            abs(total.x) < SWITCH_DISTANCE.value * density -> null
+            total.x < 0 -> Gesture.SWIPE_LEFT
+            else -> Gesture.SWIPE_RIGHT
         }
+        if (gesture != null) run(gesture, HapticFeedbackType.ContextClick)
     }
+    // Waiting for a second tap holds up the first, so only where there is something to wait for.
+    val doubleTap = shown.actionFor(Gesture.DOUBLE_TAP, settings) != GestureAction.NOTHING
 
     Box(
         Modifier
             .onGloballyPositioned { onPlaced(IntRect(it.positionInWindow().round(), it.size)) }
             // Outside the layer, so the camera still takes gestures while nothing is drawn.
-            .pointerInput(Unit) {
+            .pointerInput(doubleTap) {
                 detectTapGestures(
                     onPress = {
                         pressed = true
-                        tryAwaitRelease()
-                        pressed = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                        }
                     },
-                    onLongPress = {
-                        if (current.hold(prefs)) buzz(HapticFeedbackType.LongPress)
-                    },
-                    onTap = { tap() },
+                    onDoubleTap = if (doubleTap) ({ run(Gesture.DOUBLE_TAP, HapticFeedbackType.ContextClick) }) else null,
+                    onLongPress = { if (run(Gesture.HOLD, HapticFeedbackType.LongPress)) touch.spent = true },
+                    onTap = { run(Gesture.TAP, HapticFeedbackType.ContextClick) },
                 )
             }
             .pointerInput(Unit) {
                 var total = Offset.Zero
-                var done = false
                 var from = 0f
                 val settle = { scope.launch { pull.animateTo(Offset.Zero, bouncy(false)) } }
                 detectDragGestures(
                     onDragStart = {
                         total = Offset.Zero
-                        done = false
                         from = pager.x
                         pager.dragging = true
                     },
@@ -315,7 +325,7 @@ private fun Pill(
                         pager.dragging = false
                         settle()
                         when {
-                            done -> Unit
+                            touch.spent -> Unit
                             pager.other == null -> swipe(total)
                             abs(pager.x) > SWITCH_DISTANCE.toPx() -> {
                                 buzz(HapticFeedbackType.SegmentTick)
@@ -327,7 +337,7 @@ private fun Pill(
                     change.consume()
                     total += amount
                     val x = from + total.x
-                    val next = if (!done && (pager.other != null || abs(total.x) > abs(total.y))) {
+                    val next = if (!touch.spent && (pager.other != null || abs(total.x) > abs(total.y))) {
                         current.beside(if (x < 0) 1 else -1, prefs)
                     } else {
                         null
@@ -336,9 +346,11 @@ private fun Pill(
                         pager.drag(x, next)
                         return@detectDragGestures
                     }
+                    // Went back past the middle, to a side with nothing to switch to.
+                    pager.other?.let { pager.drag(0f, it) }
                     // The system claims long pulls from the top edge for itself, so act before it does.
-                    if (!done && total.y > PULL_DISTANCE.toPx() && total.y > abs(total.x)) {
-                        done = true
+                    if (!touch.spent && total.y > PULL_DISTANCE.toPx() && total.y > abs(total.x)) {
+                        touch.spent = true
                         swipe(total)
                     }
                     // Follows the finger with resistance, so it feels attached to the camera.
@@ -364,7 +376,7 @@ private fun Pill(
             .glow(glow)
             .semantics {
                 contentDescription = shown.spokenText()
-                onClick { tap(); true }
+                onClick { run(Gesture.TAP, HapticFeedbackType.ContextClick); true }
             },
     ) {
         Morph(shown, settings.lively, pager) { target -> IslandContent(target, onTyping) }
@@ -386,6 +398,7 @@ private val SWITCH_DISTANCE = 20.dp
 
 /** What this would look like one item further on, or null when there is nothing to switch to. */
 private fun Presentation.beside(step: Int, settings: IslandSettings): Presentation? {
+    if (actionFor(if (step > 0) Gesture.SWIPE_LEFT else Gesture.SWIPE_RIGHT, settings) != GestureAction.SWITCH) return null
     val state = Island.state.value
     if (state.flash != null) return null
     val item = state.neighbour(step, settings) ?: return null

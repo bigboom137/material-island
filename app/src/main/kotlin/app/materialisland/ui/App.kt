@@ -24,7 +24,7 @@ import app.materialisland.island.SettingsStore
 
 typealias Update = (IslandSettings.() -> IslandSettings) -> Unit
 
-enum class Page { HOME, FIT, SHOWS, APPS, LOOK, BEHAVIOUR, PANEL, GESTURES }
+enum class Page { HOME, FIT, SHOWS, GESTURES, PANEL, LOOK, HIDING, APPS }
 
 /** Setup until it has been finished once, then the settings. */
 @Composable
@@ -63,9 +63,9 @@ private fun Pages(s: IslandSettings, access: Access, update: Update) {
             Page.SHOWS -> ShowsPage(s, access, update, home)
             Page.APPS -> AppsPage(s, update, home)
             Page.LOOK -> LookPage(s, update, home)
-            Page.BEHAVIOUR -> BehaviourPage(s, update, home)
-            Page.PANEL -> PanelPage(s, access, update, home)
-            Page.GESTURES -> GesturesPage(s, home)
+            Page.HIDING -> HidingPage(s, update, home)
+            Page.PANEL -> PanelPage(s, access, update, onGestures = { page = Page.GESTURES }, home)
+            Page.GESTURES -> GesturesPage(s, access, update, home)
         }
     }
 }

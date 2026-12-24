@@ -31,9 +31,8 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             style = enumOr(prefs.getString("style", null), d.style),
             lively = prefs.getBoolean("lively", d.lively),
             glow = prefs.getBoolean("glow", d.glow),
-            tapAction = enumOr(prefs.getString("tapAction", null), d.tapAction),
-            holdAction = enumOr(prefs.getString("holdAction", null), d.holdAction),
-            panelFromCamera = prefs.getBoolean("panelFromCamera", d.panelFromCamera),
+            islandGestures = decodeGestures(prefs.getString("islandGestures", null), d.islandGestures) ?: oldIslandGestures(),
+            cameraGestures = decodeGestures(prefs.getString("cameraGestures", null), d.cameraGestures) ?: oldCameraGestures(),
             haptics = prefs.getBoolean("haptics", d.haptics),
             popupSeconds = prefs.getInt("popupSeconds", d.popupSeconds),
             statusSeconds = prefs.getInt("statusSeconds", d.statusSeconds),
@@ -62,9 +61,20 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             panelSliders = decodeNames<PanelSlider>(prefs.getString("panelSliders", null))?.toSet() ?: d.panelSliders,
             panelTop = enumOr(prefs.getString("panelTop", null), d.panelTop),
             panelBattery = prefs.getBoolean("panelBattery", d.panelBattery),
+            panelHeadphones = prefs.getBoolean("panelHeadphones", d.panelHeadphones),
+            panelCloudive = prefs.getBoolean("panelCloudive", d.panelCloudive),
             panelCloseSeconds = prefs.getInt("panelCloseSeconds", d.panelCloseSeconds),
         )
     }
+
+    // Up to 1.3 there were only a few choices, each saved on its own.
+
+    private fun oldIslandGestures() = ISLAND_GESTURES +
+        (Gesture.TAP to enumOr(prefs.getString("tapAction", null), GestureAction.EXPAND)) +
+        (Gesture.HOLD to enumOr(prefs.getString("holdAction", null), GestureAction.PANEL))
+
+    private fun oldCameraGestures() =
+        if (prefs.getBoolean("panelFromCamera", true)) CAMERA_GESTURES else CAMERA_GESTURES.mapValues { GestureAction.NOTHING }
 
     private fun write(s: IslandSettings) = prefs.edit {
         putBoolean("enabled", s.enabled)
@@ -76,9 +86,8 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putString("style", s.style.name)
         putBoolean("lively", s.lively)
         putBoolean("glow", s.glow)
-        putString("tapAction", s.tapAction.name)
-        putString("holdAction", s.holdAction.name)
-        putBoolean("panelFromCamera", s.panelFromCamera)
+        putString("islandGestures", encodeGestures(s.islandGestures))
+        putString("cameraGestures", encodeGestures(s.cameraGestures))
         putBoolean("haptics", s.haptics)
         putInt("popupSeconds", s.popupSeconds)
         putInt("statusSeconds", s.statusSeconds)
@@ -107,6 +116,8 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putString("panelSliders", encodeNames(s.panelSliders))
         putString("panelTop", s.panelTop.name)
         putBoolean("panelBattery", s.panelBattery)
+        putBoolean("panelHeadphones", s.panelHeadphones)
+        putBoolean("panelCloudive", s.panelCloudive)
         putInt("panelCloseSeconds", s.panelCloseSeconds)
     }
 

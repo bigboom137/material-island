@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Timer
@@ -49,10 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.materialisland.island.HoldAction
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.IslandStyle
-import app.materialisland.island.TapAction
 import app.materialisland.overlay.AppTheme
 import app.materialisland.overlay.Waveform
 import app.materialisland.overlay.islandColors
@@ -133,6 +132,7 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             LinkRow(
                 "Headphone battery",
                 if (access.headphones) "On, when your headphones report it" else "Tap to allow Nearby devices",
+                Icons.Rounded.Headphones,
                 rememberHeadphoneRequest(),
             )
         }
@@ -143,7 +143,7 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
         }
     }
     Section("Access") {
-        LinkRow("Notification access", if (access.notifications) "On" else "Off", context::openNotificationAccess)
+        LinkRow("Notification access", if (access.notifications) "On" else "Off", onClick = context::openNotificationAccess)
     }
 }
 
@@ -231,44 +231,15 @@ private fun Swatch(style: IslandStyle, selected: Boolean, modifier: Modifier, on
 }
 
 @Composable
-fun BehaviourPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Behaviour", onBack) {
-    Section("Touch") {
-        ChoiceRow("Tap to", TapAction.entries, s.tapAction, { it.label }) { update { copy(tapAction = it) } }
-        ChoiceRow("Hold to", HoldAction.entries, s.holdAction, { it.label }) { update { copy(holdAction = it) } }
-        SwitchRow("Vibrate on touch", s.haptics) { update { copy(haptics = it) } }
-    }
-    Section("When to hide") {
-        SwitchRow("What the open app already shows", s.hideForOpenApp) { update { copy(hideForOpenApp = it) } }
+fun HidingPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("When to hide", onBack) {
+    Section("Hide") {
+        SwitchRow("What the open app already shows", s.hideForOpenApp, "Such as its own music. Incoming calls still appear") { update { copy(hideForOpenApp = it) } }
         SwitchRow("In full screen", s.hideInFullscreen, "Incoming calls still appear") { update { copy(hideInFullscreen = it) } }
         SwitchRow("In landscape", s.hideInLandscape, "Incoming calls still appear") { update { copy(hideInLandscape = it) } }
     }
     Section("Lock screen") {
         SwitchRow("Show on the lock screen", s.showOnLockScreen, "Follows your lock screen privacy settings. Calls always show") {
             update { copy(showOnLockScreen = it) }
-        }
-    }
-}
-
-@Composable
-fun GesturesPage(s: IslandSettings, onBack: () -> Unit) = PageFrame("Gestures", onBack) {
-    val tap = if (s.tapAction == TapAction.EXPAND) "Expand it" else "Open its app"
-    val idle = if (s.panelFromCamera) listOf("Tap, hold or swipe down" to "Open the quick panel") else emptyList()
-    Section("On the island") {
-        listOfNotNull(
-            "Tap" to if (s.messagePreview) "$tap. On a message, open its app" else tap,
-            when (s.holdAction) {
-                HoldAction.PANEL -> "Hold" to "Open the quick panel"
-                HoldAction.EXPAND -> "Hold" to "Expand"
-                HoldAction.NOTHING -> null
-            },
-            "Swipe down" to "Expand",
-            "Swipe up" to "Close, or clear what is showing",
-            "Swipe sideways" to "Switch between activities, or clear a message",
-        ).forEach { (gesture, result) -> InfoRow(gesture, result) }
-    }
-    if (idle.isNotEmpty()) {
-        Section("On the camera, when nothing is showing") {
-            idle.forEach { (gesture, result) -> InfoRow(gesture, result) }
         }
     }
 }

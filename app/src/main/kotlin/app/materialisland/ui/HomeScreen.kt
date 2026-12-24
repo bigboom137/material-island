@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -94,12 +94,12 @@ fun HomeScreen(s: IslandSettings, access: Access, update: Update, open: (Page) -
 
     Column(Modifier.clip(GroupShape), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NavRow(Icons.Rounded.CenterFocusStrong, "Camera and size", "Line the island up with your camera") { open(Page.FIT) }
-        NavRow(Icons.Rounded.Notifications, "What it shows", "Music, calls, messages") { open(Page.SHOWS) }
-        NavRow(Icons.Rounded.Apps, "Apps", "Turn the island off for some apps") { open(Page.APPS) }
-        NavRow(Icons.Rounded.Palette, "Look", "Colour and motion") { open(Page.LOOK) }
-        NavRow(Icons.Rounded.TouchApp, "Behaviour", "Touch, and when to hide") { open(Page.BEHAVIOUR) }
+        NavRow(Icons.Rounded.Notifications, "What it shows", "Music, calls, messages, phone status") { open(Page.SHOWS) }
+        NavRow(Icons.Rounded.Swipe, "Gestures", "Choose what taps and swipes do") { open(Page.GESTURES) }
         NavRow(Icons.Rounded.Dashboard, "Quick panel", "Buttons, sliders and apps") { open(Page.PANEL) }
-        NavRow(Icons.Rounded.Swipe, "Gestures", "What taps and swipes do") { open(Page.GESTURES) }
+        NavRow(Icons.Rounded.Palette, "Look", "Colour and motion") { open(Page.LOOK) }
+        NavRow(Icons.Rounded.VisibilityOff, "When to hide", "Full screen, landscape, lock screen") { open(Page.HIDING) }
+        NavRow(Icons.Rounded.Apps, "Apps", "Turn the island off for some apps") { open(Page.APPS) }
     }
 }
 

@@ -94,7 +94,7 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
     if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
     if (flash != null) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
-    return if (settings.panelFromCamera) Presentation.Idle else Presentation.Hidden
+    return if (settings.cameraTakesTouches) Presentation.Idle else Presentation.Hidden
 }
 
 /** Whether [item] is in view, or would be if it were live, once nothing is open or passing through. */

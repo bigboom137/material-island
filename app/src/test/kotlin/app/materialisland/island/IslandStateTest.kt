@@ -8,6 +8,7 @@ import org.junit.Test
 
 class IslandStateTest {
     private val settings = IslandSettings()
+    private val untouchable = settings.copy(cameraGestures = CAMERA_GESTURES.mapValues { GestureAction.NOTHING })
 
     private fun notice(key: String, kind: NoticeKind, pkg: String = key) = Notice(
         key = key, pkg = pkg, kind = kind, appName = pkg, appIcon = null, title = "Title $key", text = "Text",
@@ -27,7 +28,7 @@ class IslandStateTest {
     @Test
     fun `nothing going on leaves only the camera gestures, if they are on`() {
         assertEquals(Presentation.Idle, IslandState().shown())
-        assertEquals(Presentation.Hidden, IslandState().shown(settings.copy(panelFromCamera = false)))
+        assertEquals(Presentation.Hidden, IslandState().shown(untouchable))
     }
 
     @Test
@@ -264,7 +265,7 @@ class IslandStateTest {
     @Test
     fun `there is room for Cloudive before it has anything to show`() {
         assertTrue(IslandState().hasRoom())
-        assertTrue(IslandState().hasRoom(settings.copy(panelFromCamera = false)))
+        assertTrue(IslandState().hasRoom(untouchable))
         assertTrue(stateOf(timer, download, ringing).hasRoom())
     }
 
