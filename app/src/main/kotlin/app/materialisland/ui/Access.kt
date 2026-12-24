@@ -1,0 +1,71 @@
+package app.materialisland.ui
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialisland.service.IslandService
+import app.materialisland.service.NotificationService
+
+data class Access(val accessibility: Boolean, val notifications: Boolean, val brightness: Boolean)
+
+/** What the user has granted, re-read whenever they come back from system settings. */
+@Composable
+fun rememberAccess(): Access {
+    val context = LocalContext.current
+    fun read() = Access(
+        accessibility = false,
+        notifications = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
+        brightness = Settings.System.canWrite(context),
+    )
+    var access by remember { mutableStateOf(read()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = read() }
+    val running by IslandService.running.collectAsStateWithLifecycle()
+    return access.copy(accessibility = running)
+}
+
+fun Context.openAccessibilitySettings() = open(
+    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).highlight(ComponentName(this, IslandService::class.java)),
+)
+
+fun Context.openNotificationAccess() {
+    val component = ComponentName(this, NotificationService::class.java)
+    open(
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()),
+        fallback = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+    )
+}
+
+fun Context.openBrightnessAccess() = open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, packageUri()))
+
+fun Context.openAppInfo() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
+
+private fun Context.packageUri() = Uri.fromParts("package", packageName, null)
+
+/** Undocumented, but Pixel and most other settings apps scroll to and flash the matching row. */
+private fun Intent.highlight(component: ComponentName) = apply {
+    val key = component.flattenToString()
+    putExtra(":settings:fragment_args_key", key)
+    putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+}
+
+private fun Context.open(intent: Intent, fallback: Intent? = null) {
+    try {
+        startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        if (fallback != null) startActivity(fallback) else throw e
+    }
+}

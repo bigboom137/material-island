@@ -1,0 +1,216 @@
+package app.materialisland.island
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IslandStateTest {
+    private val settings = IslandSettings()
+
+    private fun notice(key: String, kind: NoticeKind, pkg: String = key) = Notice(
+        key = key, pkg = pkg, kind = kind, appName = pkg, appIcon = null, title = "Title $key", text = "Text",
+    )
+
+    private val timer = notice("timer", NoticeKind.TIMER)
+    private val download = notice("download", NoticeKind.PROGRESS)
+    private val navigation = notice("nav", NoticeKind.NAVIGATION)
+    private val message = notice("message", NoticeKind.MESSAGE)
+    private val ringing = notice("call", NoticeKind.CALL).copy(incomingCall = true)
+    private val charging = SystemEvent(SystemEvent.Kind.CHARGING, "Charging", "80%")
+
+    private fun stateOf(vararg items: LiveItem) = items.fold(IslandState()) { s, i -> s.withLive(i) }
+    private fun IslandState.shown(s: IslandSettings = settings) = present(this, s)
+    private fun IslandState.on(change: IslandState.Device.() -> IslandState.Device) = copy(device = device.change())
+
+    @Test
+    fun `idle pill can be turned off`() {
+        assertEquals(Presentation.Idle, IslandState().shown())
+        assertEquals(Presentation.Hidden, IslandState().shown(settings.copy(showWhenIdle = false)))
+    }
+
+    @Test
+    fun `most important item leads and the next one becomes the bubble`() {
+        assertEquals(Presentation.Compact(timer, download), stateOf(download, timer).shown())
+    }
+
+    @Test
+    fun `updating an item keeps its place`() {
+        val state = stateOf(download, timer).withLive(download.copy(progress = 0.5f))
+        assertEquals(listOf("download", "timer"), state.live.map { it.key })
+    }
+
+    @Test
+    fun `newest wins between equals`() {
+        val other = notice("download2", NoticeKind.PROGRESS)
+        assertEquals(Presentation.Compact(other, download), stateOf(download, other).shown())
+    }
+
+    @Test
+    fun `cycling visits every item and wraps`() {
+        var state = stateOf(download, timer, navigation)
+        val visited = List(3) {
+            state = state.cycled(1, settings)
+            (state.shown() as Presentation.Compact).item.key
+        }
+        assertEquals(setOf("download", "timer", "nav"), visited.toSet())
+        assertEquals("timer", visited.last())
+    }
+
+    @Test
+    fun `cycling a single item does nothing`() {
+        val state = stateOf(timer)
+        assertEquals(state, state.cycled(1, settings))
+    }
+
+    @Test
+    fun `ringing call opens itself over whatever was selected`() {
+        val state = stateOf(timer).copy(selected = "timer").withLive(ringing)
+        assertEquals(Presentation.Expanded(ringing), state.shown())
+    }
+
+    @Test
+    fun `closing a ringing call keeps it closed through updates`() {
+        val state = stateOf(ringing).collapsed().withLive(ringing.copy(text = "Still ringing"))
+        assertTrue(state.shown() is Presentation.Compact)
+    }
+
+    @Test
+    fun `answered call stays, ended call goes`() {
+        val answered = ringing.copy(incomingCall = false)
+        val state = stateOf(ringing).withLive(answered)
+        assertEquals(Presentation.Expanded(answered), state.shown())
+        assertEquals(Presentation.Idle, state.withoutLive("call").shown())
+    }
+
+    @Test
+    fun `ending the open item does not open the next one`() {
+        val state = stateOf(download, timer).copy(open = IslandState.Open.ITEM).copy(selected = "timer")
+        assertEquals(Presentation.Compact(download, null), state.withoutLive("timer").shown())
+    }
+
+    @Test
+    fun `ending the open item closes it even when it was only shown by priority`() {
+        val state = stateOf(download, timer).copy(open = IslandState.Open.ITEM)
+        assertEquals(Presentation.Compact(download, null), state.withoutLive("timer").shown())
+    }
+
+    @Test
+    fun `ending a background item leaves the open one open`() {
+        val state = stateOf(download, timer).copy(open = IslandState.Open.ITEM)
+        assertEquals(Presentation.Expanded(timer), state.withoutLive("download").shown())
+    }
+
+    @Test
+    fun `something new leads again after the user switched`() {
+        val state = stateOf(download, navigation).copy(selected = "download")
+        assertEquals(Presentation.Compact(download, navigation), state.shown())
+        assertEquals(Presentation.Compact(timer, navigation), state.withLive(timer).shown())
+    }
+
+    @Test
+    fun `something new does not replace what is open`() {
+        val state = stateOf(download).copy(selected = "download", open = IslandState.Open.ITEM)
+        assertEquals(Presentation.Expanded(download), state.withLive(timer).shown())
+    }
+
+    @Test
+    fun `message peeks over live items then gives way`() {
+        val state = stateOf(timer).withFlash(message)
+        assertEquals(Presentation.Peek(message), state.shown())
+        assertEquals(Presentation.Compact(timer, null), state.withoutFlash().shown())
+    }
+
+    @Test
+    fun `flash does not interrupt something open`() {
+        val open = stateOf(timer).copy(open = IslandState.Open.ITEM)
+        assertNull(open.withFlash(message).flash)
+        assertNull(open.withFlash(charging).flash)
+    }
+
+    @Test
+    fun `closing an opened message removes it instead of peeking again`() {
+        val state = IslandState().withFlash(message).copy(open = IslandState.Open.ITEM)
+        assertEquals(Presentation.Expanded(message), state.shown())
+        assertEquals(Presentation.Idle, state.collapsed().shown())
+    }
+
+    @Test
+    fun `swiped away item stays away until its source restarts it`() {
+        val state = stateOf(download).dismissing("download").withLive(download.copy(progress = 0.9f))
+        assertEquals(Presentation.Idle, state.shown())
+        assertTrue(state.withoutLive("download").withLive(download).shown() is Presentation.Compact)
+    }
+
+    @Test
+    fun `open app hides its own items but not its ringing call`() {
+        assertEquals(Presentation.Idle, stateOf(timer).on { copy(foregroundPkg = "timer") }.shown())
+        assertEquals(
+            Presentation.Compact(timer, null),
+            stateOf(timer).on { copy(foregroundPkg = "timer") }.shown(settings.copy(hideForOpenApp = false)),
+        )
+        assertEquals(Presentation.Expanded(ringing), stateOf(ringing).on { copy(foregroundPkg = "call") }.shown())
+    }
+
+    @Test
+    fun `only ringing calls break into full screen and landscape`() {
+        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(fullscreen = true) }.shown())
+        assertEquals(Presentation.Hidden, stateOf(timer).on { copy(landscape = true) }.shown())
+        assertEquals(Presentation.Expanded(ringing), stateOf(ringing).on { copy(fullscreen = true) }.shown())
+    }
+
+    @Test
+    fun `lock screen hides private content and its actions`() {
+        val private = message.copy(onLockScreen = LockScreen.REDACT, actions = listOf(NoticeAction("Reply", null)))
+        val shown = IslandState().withFlash(private).on { copy(locked = true) }.shown() as Presentation.Peek
+        assertEquals("Unlock to view", shown.notice.text)
+        assertEquals("message", shown.notice.title)
+        assertTrue(shown.notice.actions.isEmpty())
+
+        val live = stateOf(timer.copy(onLockScreen = LockScreen.REDACT)).on { copy(locked = true) }.shown() as Presentation.Compact
+        assertEquals("Unlock to view", (live.item as Notice).text)
+    }
+
+    @Test
+    fun `notifications hidden from the lock screen do not appear on it at all`() {
+        val secret = message.copy(onLockScreen = LockScreen.HIDE)
+        assertEquals(Presentation.Idle, IslandState().withFlash(secret).on { copy(locked = true) }.shown())
+        assertEquals(Presentation.Peek(secret), IslandState().withFlash(secret).shown())
+        val live = stateOf(timer.copy(onLockScreen = LockScreen.HIDE))
+        assertEquals(Presentation.Idle, live.on { copy(locked = true) }.shown())
+    }
+
+    @Test
+    fun `actions that need the user unlocked are withheld while locked`() {
+        val open = NoticeAction("Snooze", null)
+        val guarded = NoticeAction("Unlock door", null, needsUnlock = true)
+        val shown = IslandState().withFlash(message.copy(actions = listOf(open, guarded)))
+            .on { copy(locked = true) }.shown() as Presentation.Peek
+        assertEquals(listOf(open), shown.notice.actions)
+    }
+
+    @Test
+    fun `a call the user turned off does not open what is playing`() {
+        val state = stateOf(timer).withLive(ringing, mayOpen = false)
+        assertEquals(Presentation.Compact(timer, null), state.shown(settings.copy(calls = false)))
+    }
+
+    @Test
+    fun `panel stays shut on the lock screen`() {
+        val state = IslandState(open = IslandState.Open.PANEL)
+        assertEquals(Presentation.Panel, state.shown())
+        assertEquals(Presentation.Idle, state.on { copy(locked = true) }.shown())
+    }
+
+    @Test
+    fun `screen off hides everything`() {
+        assertEquals(Presentation.Hidden, stateOf(ringing).on { copy(screenOn = false) }.shown())
+    }
+
+    @Test
+    fun `settings filter by kind and by app`() {
+        assertEquals(Presentation.Idle, stateOf(timer).shown(settings.copy(liveUpdates = false)))
+        assertEquals(Presentation.Idle, stateOf(timer).shown(settings.copy(mutedApps = setOf("timer"))))
+        assertEquals(Presentation.Idle, IslandState().withFlash(charging).shown(settings.copy(battery = false)))
+    }
+}

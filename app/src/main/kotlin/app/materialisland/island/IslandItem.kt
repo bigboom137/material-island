@@ -1,0 +1,158 @@
+package app.materialisland.island
+
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.graphics.Bitmap
+
+/** Something the island can show. */
+sealed interface IslandItem {
+    /** Stable identity, so updates replace the previous version in place. */
+    val key: String
+
+    /** Package the item came from; null for system events. */
+    val pkg: String?
+}
+
+/** An item that stays for as long as its source keeps it alive, and can be expanded. */
+sealed interface LiveItem : IslandItem {
+    val priority: Int
+}
+
+data class Media(
+    override val key: String,
+    override val pkg: String,
+    val appName: String,
+    val title: String,
+    val artist: String,
+    val art: Bitmap?,
+    /** Dominant colour of the artwork, if it has one. */
+    val accent: Int?,
+    val playing: Boolean,
+    val positionMs: Long,
+    /** elapsedRealtime at which [positionMs] was true. */
+    val positionAt: Long,
+    val speed: Float,
+    /** 0 when unknown, as with live streams. */
+    val durationMs: Long,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+    val canSeek: Boolean,
+    val controls: MediaControls,
+) : LiveItem {
+    override val priority get() = if (playing) 40 else 10
+
+    fun positionNow(elapsedRealtime: Long): Long {
+        val moved = if (playing) ((elapsedRealtime - positionAt) * speed).toLong() else 0L
+        val now = (positionMs + moved).coerceAtLeast(0)
+        return if (durationMs > 0) now.coerceAtMost(durationMs) else now
+    }
+}
+
+interface MediaControls {
+    fun playPause()
+    fun next()
+    fun previous()
+    fun seekTo(positionMs: Long)
+    fun open()
+}
+
+enum class NoticeKind { CALL, TIMER, NAVIGATION, PROGRESS, LIVE, MESSAGE }
+
+/** Anything that came in as a notification. [NoticeKind.MESSAGE] pops up briefly; the rest stay. */
+data class Notice(
+    override val key: String,
+    override val pkg: String,
+    val kind: NoticeKind,
+    val appName: String,
+    val appIcon: Bitmap?,
+    val title: String,
+    val text: String,
+    val largeIcon: Bitmap? = null,
+    /** Colour the posting app asked for; null when it left the default. */
+    val color: Int? = null,
+    val incomingCall: Boolean = false,
+    /** 0..1, or null when there is no known progress. */
+    val progress: Float? = null,
+    val indeterminate: Boolean = false,
+    val chronometer: Chronometer? = null,
+    /** A few characters the app wants shown in tight spaces, such as an ETA. */
+    val shortText: String? = null,
+    val actions: List<NoticeAction> = emptyList(),
+    val open: PendingIntent? = null,
+    val autoCancel: Boolean = false,
+    val onLockScreen: LockScreen = LockScreen.SHOW,
+) : LiveItem {
+    override val priority
+        get() = when (kind) {
+            NoticeKind.CALL -> if (incomingCall) 100 else 90
+            NoticeKind.TIMER -> 70
+            NoticeKind.NAVIGATION -> 60
+            NoticeKind.LIVE -> 50
+            NoticeKind.PROGRESS -> 30
+            NoticeKind.MESSAGE -> 0
+        }
+
+    /** The version that is safe to show while locked, or null if there is none. */
+    fun whileLocked(): Notice? = when (onLockScreen) {
+        LockScreen.HIDE -> null
+        LockScreen.SHOW -> copy(actions = actions.filterNot { it.needsUnlock || it.reply != null })
+        LockScreen.REDACT -> copy(
+            title = appName,
+            text = "Unlock to view",
+            largeIcon = null,
+            shortText = null,
+            actions = emptyList(),
+        )
+    }
+}
+
+/** How much of a notification may be seen while the device is locked. */
+enum class LockScreen { SHOW, REDACT, HIDE }
+
+data class Chronometer(
+    /** Wall-clock time the count runs from, or down to. */
+    val baseMs: Long,
+    val countsDown: Boolean,
+)
+
+data class NoticeAction(
+    val title: String,
+    val intent: PendingIntent?,
+    /** Set when the action takes a typed reply. */
+    val reply: RemoteInput? = null,
+    val style: Style = Style.NORMAL,
+    /** The app wants the user authenticated before this runs. */
+    val needsUnlock: Boolean = false,
+) {
+    enum class Style { NORMAL, ACCEPT, DECLINE }
+}
+
+data class Torch(val level: Int, val maxLevel: Int) : LiveItem {
+    override val key get() = KEY
+    override val pkg get() = null
+    override val priority get() = 20
+
+    companion object {
+        const val KEY = "torch"
+    }
+}
+
+/** A short confirmation that something about the phone changed. */
+data class SystemEvent(
+    val kind: Kind,
+    val label: String,
+    val value: String = "",
+    /** 0..1 for events that carry a level. */
+    val level: Float? = null,
+) : IslandItem {
+    override val key get() = "system:$kind"
+    override val pkg get() = null
+
+    enum class Kind {
+        CHARGING, UNPLUGGED, BATTERY_LOW,
+        RING, VIBRATE, SILENT,
+        HEADPHONES, SPEAKER,
+        UNLOCKED,
+        DND_ON, DND_OFF,
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Material Island</string>
+    <string name="accessibility_summary">Draws the island around your front camera</string>
+    <string name="accessibility_description">Material Island uses this service to draw the island above other apps, the status bar and the lock screen, and to run the lock and screenshot shortcuts.\n\nIt is told which app is open, so it can hide what that app already shows. It cannot read what is on your screen or what you type, and the app has no internet access.</string>
+</resources>

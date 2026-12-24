@@ -1,0 +1,152 @@
+package app.materialisland.island
+
+/** Everything that decides what the island looks like, apart from the user's settings. */
+data class IslandState(
+    /** Ongoing items, oldest first. */
+    val live: List<LiveItem> = emptyList(),
+    /** Shown over the live items until it times out. */
+    val flash: IslandItem? = null,
+    /** Live item the user switched to; null follows priority. */
+    val selected: String? = null,
+    /** Live items the user swiped away. They return once their source ends and starts again. */
+    val dismissed: Set<String> = emptySet(),
+    val open: Open = Open.NONE,
+    val device: Device = Device(),
+) {
+    enum class Open { NONE, ITEM, PANEL }
+
+    data class Device(
+        val screenOn: Boolean = true,
+        val locked: Boolean = false,
+        val landscape: Boolean = false,
+        val fullscreen: Boolean = false,
+        val foregroundPkg: String? = null,
+    )
+}
+
+/** What the overlay should draw. */
+sealed interface Presentation {
+    data object Hidden : Presentation
+
+    /** Nothing going on: just a pill around the camera. */
+    data object Idle : Presentation
+
+    data class Compact(val item: IslandItem, val second: LiveItem?) : Presentation
+
+    /** A message that just arrived. */
+    data class Peek(val notice: Notice) : Presentation
+
+    data class Expanded(val item: LiveItem) : Presentation
+
+    data object Panel : Presentation
+}
+
+/** Live items the user can currently see, most important first. */
+fun visibleLive(state: IslandState, settings: IslandSettings): List<LiveItem> {
+    val device = state.device
+    return state.live
+        .filter { settings.allows(it) && it.key !in state.dismissed }
+        .filterNot { item ->
+            // The open app already shows its own media and progress. A ringing call still matters.
+            settings.hideForOpenApp && !device.locked && item.pkg != null &&
+                item.pkg == device.foregroundPkg && !(item is Notice && item.incomingCall)
+        }
+        .byImportance()
+        .mapNotNull { if (device.locked && it is Notice) it.whileLocked() else it }
+}
+
+/** Highest priority first, and newest first within the same priority. */
+private fun List<LiveItem>.byImportance() = asReversed().sortedByDescending { it.priority }
+
+fun present(state: IslandState, settings: IslandSettings): Presentation {
+    val device = state.device
+    if (!settings.enabled || !device.screenOn) return Presentation.Hidden
+    if (device.locked && !settings.showOnLockScreen) return Presentation.Hidden
+
+    val live = visibleLive(state, settings)
+    val ringing = live.firstOrNull()?.let { it is Notice && it.incomingCall } == true
+    val outOfTheWay = (device.landscape && settings.hideInLandscape) ||
+        (device.fullscreen && settings.hideInFullscreen && !device.locked)
+    if (outOfTheWay && !ringing) return Presentation.Hidden
+
+    if (state.open == IslandState.Open.PANEL && !device.locked) return Presentation.Panel
+
+    val current = live.firstOrNull { it.key == state.selected } ?: live.firstOrNull()
+
+    val flash = state.flash?.takeIf { settings.allows(it) }
+        ?.let { if (device.locked && it is Notice) it.whileLocked() else it }
+    if (flash is Notice) {
+        return if (state.open == IslandState.Open.ITEM) Presentation.Expanded(flash) else Presentation.Peek(flash)
+    }
+    if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
+    if (flash != null) return Presentation.Compact(flash, null)
+    if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
+    return if (settings.showWhenIdle) Presentation.Idle else Presentation.Hidden
+}
+
+// Transitions. Each returns the next state and has no side effects.
+
+/** [mayOpen] is false for items the user has turned off, which must not open anything by ringing. */
+fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
+    val index = live.indexOfFirst { it.key == item.key }
+    val wasRinging = (live.getOrNull(index) as? Notice)?.incomingCall == true
+    val updated = if (index >= 0) live.toMutableList().also { it[index] = item } else live + item
+    val next = copy(live = updated)
+    val startsRinging = item is Notice && item.incomingCall && !wasRinging && mayOpen
+    return if (startsRinging) {
+        next.copy(
+            open = IslandState.Open.ITEM,
+            selected = item.key,
+            flash = null,
+            dismissed = dismissed - item.key,
+        )
+    } else if (index < 0 && open == IslandState.Open.NONE) {
+        // Something new gets a chance to lead, whatever the user last switched to.
+        next.copy(selected = null)
+    } else {
+        next
+    }
+}
+
+fun IslandState.withoutLive(key: String): IslandState {
+    val showing = selected ?: live.filter { it.key !in dismissed }.byImportance().firstOrNull()?.key
+    val closes = open == IslandState.Open.ITEM && flash == null && showing == key
+    return copy(
+        live = live.filterNot { it.key == key },
+        dismissed = dismissed - key,
+        selected = selected.takeUnless { it == key },
+        open = if (closes) IslandState.Open.NONE else open,
+    )
+}
+
+/** A flash never interrupts something the user has open, except an update to that same thing. */
+fun IslandState.withFlash(item: IslandItem): IslandState =
+    if (open != IslandState.Open.NONE && flash?.key != item.key) this else copy(flash = item)
+
+fun IslandState.withoutFlash(): IslandState =
+    if (flash is Notice && open == IslandState.Open.ITEM) {
+        copy(flash = null, open = IslandState.Open.NONE)
+    } else {
+        copy(flash = null)
+    }
+
+fun IslandState.collapsed(): IslandState =
+    copy(open = IslandState.Open.NONE, flash = flash.takeUnless { open == IslandState.Open.ITEM && it is Notice })
+
+fun IslandState.dismissing(key: String): IslandState =
+    copy(
+        dismissed = dismissed + key,
+        selected = selected.takeUnless { it == key },
+        open = IslandState.Open.NONE,
+    )
+
+/** Moves to the next ([step] = 1) or previous (-1) live item, wrapping around. */
+fun IslandState.cycled(step: Int, settings: IslandSettings): IslandState {
+    // Cycle in arrival order: priority order would reshuffle under the user's finger.
+    val visible = visibleLive(this, settings)
+    if (visible.size < 2) return this
+    val order = live.map { it.key }.filter { key -> visible.any { it.key == key } }
+    val current = visible.firstOrNull { it.key == selected } ?: visible.first()
+    val index = (order.indexOf(current.key) + step).mod(order.size)
+    return copy(selected = order[index])
+}
