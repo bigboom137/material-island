@@ -16,6 +16,7 @@ import app.materialisland.island.PanelButton
 import app.materialisland.island.Presentation
 import app.materialisland.island.SystemEvent
 import app.materialisland.island.Torch
+import app.materialisland.island.neighbour
 import app.materialisland.service.CloudiveLink
 import app.materialisland.service.NotificationService
 import app.materialisland.sources.PanelActions
@@ -140,19 +141,32 @@ private fun openItem(item: IslandItem) {
 
 fun Presentation.spokenText(): String = when (this) {
     Presentation.Hidden, Presentation.Idle -> "Island"
-    is Presentation.Compact -> item.spokenText()
+    is Presentation.Compact -> listOfNotNull(item.spokenText(), second?.let { "Also, ${it.spokenName}" }).joinToString(". ")
     is Presentation.Peek -> notice.spokenText()
     is Presentation.Expanded -> item.spokenText()
     Presentation.Panel -> "Quick panel"
 }
 
 private fun IslandItem.spokenText(): String = when (this) {
-    is Media -> "$title, $artist, ${if (playing) "playing" else "paused"}"
-    is Notice -> "$appName. $title. $text"
+    is Media -> spoken(", ", title, artist, if (playing) "playing" else "paused")
+    is Notice -> spoken(
+        ". ", if (incomingCall) "Incoming call" else "", appName, title, text,
+        progress?.let { "${(it * 100).toInt()}%" }.orEmpty(),
+    )
     is Torch -> "Flashlight on"
     is CloudiveTask -> "Cloudive. $text"
     is SystemEvent -> "$label $value"
 }
+
+private fun spoken(separator: String, vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString(separator)
+
+private val LiveItem.spokenName: String
+    get() = when (this) {
+        is Media -> title
+        is Notice -> appName
+        is Torch -> "Flashlight"
+        is CloudiveTask -> "Cloudive"
+    }
 
 /** Everything else the island offers in this state, for services that cannot reach the buttons. */
 fun Presentation.spokenActions(context: Context, settings: IslandSettings): List<Pair<String, () -> Unit>> {
@@ -175,9 +189,22 @@ fun Presentation.spokenActions(context: Context, settings: IslandSettings): List
             else -> Unit
         }
         when (this@spokenActions) {
-            is Presentation.Compact -> if (item is LiveItem) add("Dismiss" to { Island.dismiss(item.key) })
+            is Presentation.Compact -> {
+                if (item is LiveItem) add("Dismiss" to { Island.dismiss(item.key) })
+                second?.let { add("Show ${it.spokenName}" to { Island.expand(it.key) }) }
+            }
             is Presentation.Peek -> add("Expand" to { Island.expand() })
-            is Presentation.Expanded, Presentation.Panel -> add("Close" to { Island.collapse() })
+            is Presentation.Expanded -> {
+                val more = Island.state.value.run { flash == null && neighbour(1, settings) != null }
+                if (more) add("Show the next activity" to { Island.cycle(1, settings) })
+                add("Close" to { Island.collapse() })
+            }
+            Presentation.Panel -> {
+                val actions = PanelActions(context)
+                settings.panelButtons.filter { actions.missing(it) == null }
+                    .forEach { button -> add(button.label to { press(button, context) }) }
+                add("Close" to { Island.collapse() })
+            }
             else -> Unit
         }
         // What the user put on the other gestures. A plain tap is offered anyway.
