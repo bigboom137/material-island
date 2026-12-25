@@ -7,12 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -32,12 +37,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +61,8 @@ import app.materialisland.overlay.IslandPreview
 fun HomeScreen(s: IslandSettings, access: Access, update: Update, open: (Page) -> Unit) = Column(
     Modifier
         .fillMaxSize()
+        // Above the scrolling, so that nothing passes under the clock and the island.
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .verticalScroll(rememberScrollState())
         .safeDrawingPadding()
         .padding(horizontal = 16.dp, vertical = 24.dp)
@@ -89,8 +98,8 @@ fun HomeScreen(s: IslandSettings, access: Access, update: Update, open: (Page) -
             }
         }
     }
-    if (!access.accessibility || !access.notifications) AccessCards(access)
-    if (access.accessibility && s.enabled) TryIt()
+    if (!access.accessibility || !access.notifications) AccessCards(access, onlyMissing = true)
+    if (access.accessibility && s.enabled) TryIt(s)
 
     Column(Modifier.clip(GroupShape), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NavRow(Icons.Rounded.CenterFocusStrong, "Camera and size", "Line the island up with your camera") { open(Page.FIT) }
@@ -101,17 +110,31 @@ fun HomeScreen(s: IslandSettings, access: Access, update: Update, open: (Page) -
         NavRow(Icons.Rounded.VisibilityOff, "When to hide", "Full screen, landscape, lock screen") { open(Page.HIDING) }
         NavRow(Icons.Rounded.Apps, "Apps", "Turn the island off for some apps") { open(Page.APPS) }
     }
+    Column(Modifier.clip(GroupShape)) {
+        val version = LocalContext.current.let { remember { it.versionName() } }
+        LinkRow("Backup and about", "Version $version. Save, load or reset your settings") { open(Page.ABOUT) }
+    }
 }
 
 @Composable
-private fun TryIt() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun TryIt(s: IslandSettings) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SectionTitle("Try it")
     Row(
         Modifier.clip(RoundedCornerShape(24.dp)).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Demo.entries.forEach { demo -> FilledTonalButton(demo::play) { Text(demo.label) } }
+        (Demo.entries - s.switchedOff()).forEach { demo -> FilledTonalButton(demo::play) { Text(demo.label) } }
     }
+}
+
+/** Trying what is switched off would do nothing. */
+private fun IslandSettings.switchedOff() = buildSet {
+    if (!media) add(Demo.MUSIC)
+    if (!calls) add(Demo.CALL)
+    if (!liveUpdates) addAll(listOf(Demo.TIMER, Demo.DOWNLOAD))
+    if (!messages) add(Demo.MESSAGE)
+    if (!battery) add(Demo.CHARGING)
+    if (!sound) add(Demo.HEADPHONES)
 }
 
 /** The top of a phone with the island at work, in the user's own size and colour. */

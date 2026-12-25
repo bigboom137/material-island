@@ -50,7 +50,12 @@ fun SetupFlow(s: IslandSettings, access: Access, update: Update, onDone: () -> U
     var step by rememberSaveable { mutableStateOf(SetupStep.WELCOME) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when (step) {
-            SetupStep.WELCOME -> Welcome(s) { step = SetupStep.FIT }
+            SetupStep.WELCOME -> Welcome(
+                s,
+                onNext = { step = SetupStep.FIT },
+                // Settings from this phone know where its camera is.
+                onLoad = rememberLoading(update) { samePhone -> step = if (samePhone) SetupStep.ACCESS else SetupStep.FIT },
+            )
             SetupStep.FIT -> FitScreen(
                 s, update,
                 onBack = { step = SetupStep.WELCOME },
@@ -78,10 +83,13 @@ private fun SetupPage(footer: @Composable () -> Unit, content: @Composable () ->
 }
 
 @Composable
-private fun Welcome(s: IslandSettings, onNext: () -> Unit) = SetupPage(
+private fun Welcome(s: IslandSettings, onNext: () -> Unit, onLoad: () -> Unit) = SetupPage(
     footer = {
-        Button(onNext, Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
-            Text("Get started", style = MaterialTheme.typography.titleMedium)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Button(onNext, Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
+                Text("Get started", style = MaterialTheme.typography.titleMedium)
+            }
+            TextButton(onLoad, Modifier.heightIn(min = 48.dp)) { Text("I have saved settings") }
         }
     },
 ) {
@@ -122,20 +130,26 @@ private fun Title(title: String, detail: String) = Column(verticalArrangement = 
     Text(detail, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The two permissions and whether each is granted. */
+/** The two permissions and whether each is granted. After setup, [onlyMissing] is about one that got lost. */
 @Composable
-fun AccessCards(access: Access) {
+fun AccessCards(access: Access, onlyMissing: Boolean = false) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AccessCard(
+        if (!access.accessibility || !onlyMissing) AccessCard(
             access.accessibility,
             Icons.Rounded.Accessibility,
             "Accessibility service",
-            "Lets the island draw over the status bar and other apps. It cannot read your screen.",
-            "Turn on",
+            if (access.stuck) {
+                "It says it is on, but it has stopped. Turn it off and on again there."
+            } else if (onlyMissing) {
+                "The island cannot be drawn without it. Android turns it off when the app is force stopped."
+            } else {
+                "Lets the island draw over the status bar and other apps. It cannot read your screen."
+            },
+            if (access.stuck) "Open" else "Turn on",
             context::openAccessibilitySettings,
         )
-        AccessCard(
+        if (!access.notifications || !onlyMissing) AccessCard(
             access.notifications,
             Icons.Rounded.Notifications,
             "Notification access",
