@@ -199,7 +199,7 @@ class IslandOverlay(private val context: Context) {
         val matters = SettingsStore.get(context).settings.map { it.hideInFullscreen || it.batteryRing }
         combine(Island.state.map { it.device }, matters) { device, always ->
             // Sideways it always does: an empty island takes no touches from a video or game.
-            (device.screenOn && (always || device.landscape)) to device.foregroundPkg
+            Triple(device.screenOn && (always || device.landscape), device.landscape, device.foregroundPkg)
         }
             .distinctUntilChanged()
             .collectLatest { (watch) ->
