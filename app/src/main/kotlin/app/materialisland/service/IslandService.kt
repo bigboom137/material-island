@@ -96,6 +96,8 @@ class IslandService : AccessibilityService() {
         val current = overlay ?: return
         overlay = null
         current.detach()
+        // Or what was open would open by itself once the service is back.
+        Island.collapse()
         system?.stop()
         system = null
         unregisterReceiver(screen)

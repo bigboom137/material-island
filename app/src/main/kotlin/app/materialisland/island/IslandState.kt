@@ -25,9 +25,15 @@ data class IslandState(
         val placing: Boolean = false,
         /** Connected Bluetooth headphones, if they say how full they are. */
         val headphones: Headphones? = null,
+        /** Only known while something shows it. */
+        val battery: Battery? = null,
     )
 
     data class Headphones(val name: String, val battery: Int)
+
+    data class Battery(val percent: Int, val charging: Boolean) {
+        val low get() = percent <= 15
+    }
 }
 
 /** What the overlay should draw. */
@@ -76,18 +82,24 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
     if (!settings.enabled || !device.screenOn || device.placing) return Presentation.Hidden
     if (device.locked && !settings.showOnLockScreen) return Presentation.Hidden
 
-    val live = visibleLive(state, settings)
-    val ringing = live.firstOrNull()?.let { it is Notice && it.incomingCall } == true
+    val all = visibleLive(state, settings)
+    val ringing = all.firstOrNull()?.isRinging == true
     val outOfTheWay = (device.landscape && settings.hideInLandscape) ||
         (device.fullscreen && settings.hideInFullscreen && !device.locked) ||
         (device.foregroundPkg in settings.hiddenInApps && !device.locked)
     if (outOfTheWay && !ringing) return Presentation.Hidden
+    // A call that breaks through brings nothing else along.
+    val live = if (outOfTheWay) all.filter { it.isRinging } else all
 
     if (state.open == IslandState.Open.PANEL && !device.locked) return Presentation.Panel
 
-    val current = live.firstOrNull { it.key == state.selected } ?: live.firstOrNull()
+    val chosen = live.firstOrNull { it.key == state.selected }
+    val current = chosen ?: live.firstOrNull()
+    // What was open can go out of view without ending. That is no reason to open what comes after it.
+    val open = state.open == IslandState.Open.ITEM && (chosen != null || state.selected == null)
 
-    val flash = state.flash?.takeIf { settings.allows(it) }
+    // Nothing that is only passing through covers a ringing call.
+    val flash = state.flash?.takeIf { settings.allows(it) && !ringing }
         ?.let { if (device.locked && it is Notice) it.whileLocked() else it }
     if (flash is Notice) {
         return when {
@@ -96,13 +108,23 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
             else -> Presentation.Compact(flash, null)
         }
     }
-    if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
+    if (open && current != null) return Presentation.Expanded(current)
     if (flash != null) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
     // In a sideways video or game the camera is elsewhere, and what is here is the app's to be touched.
     val overApp = device.landscape && device.fullscreen && !device.locked
     return if (settings.cameraTakesTouches && !overApp) Presentation.Idle else Presentation.Hidden
 }
+
+private val LiveItem.isRinging get() = this is Notice && incomingCall
+
+/**
+ * Whether the ring around the camera is there: only while the island is not, and only where it would
+ * appear if there were something to show. Unlike the camera's gestures, it stays out of full screen.
+ */
+fun showsBatteryRing(state: IslandState, settings: IslandSettings): Boolean =
+    settings.batteryRing && state.device.battery != null && !state.device.fullscreen &&
+        present(state, settings.copy(cameraGestures = CAMERA_GESTURES)) == Presentation.Idle
 
 /** Whether [item] is in view, or would be if it were live, once nothing is open or passing through. */
 fun hasRoomFor(item: LiveItem, state: IslandState, settings: IslandSettings): Boolean {
@@ -113,7 +135,7 @@ fun hasRoomFor(item: LiveItem, state: IslandState, settings: IslandSettings): Bo
 
 // Transitions. Each returns the next state and has no side effects.
 
-/** [mayOpen] is false for items the user has turned off, which must not open anything by ringing. */
+/** [mayOpen] is false for items the user has turned off, which must not open or switch anything. */
 fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
     val index = live.indexOfFirst { it.key == item.key }
     val previous = live.getOrNull(index)
@@ -128,7 +150,7 @@ fun IslandState.withLive(item: LiveItem, mayOpen: Boolean = true): IslandState {
             flash = null,
             dismissed = dismissed - item.key,
         )
-    } else if (index < 0 && open == IslandState.Open.NONE) {
+    } else if (index < 0 && mayOpen && open == IslandState.Open.NONE) {
         // Something new gets a chance to lead, whatever the user last switched to.
         next.copy(selected = null)
     } else {
@@ -167,12 +189,23 @@ fun IslandState.withoutFlash(): IslandState =
         copy(flash = null)
     }
 
+/** Opens the live item with this key, or without one whatever is showing. */
+fun IslandState.expanded(key: String?): IslandState =
+    copy(
+        open = IslandState.Open.ITEM,
+        // A message is not among the live items, and would only leave a key behind that nothing clears.
+        selected = key.takeIf { live.any { it.key == key } } ?: selected,
+        // System events have no expanded form: opening goes to what is underneath.
+        flash = (flash as? Notice)?.takeIf { key == null || key == it.key },
+    )
+
 fun IslandState.collapsed(): IslandState =
     copy(open = IslandState.Open.NONE, flash = flash.takeUnless { open == IslandState.Open.ITEM && it is Notice })
 
 fun IslandState.dismissing(key: String): IslandState =
     copy(
-        dismissed = dismissed + key,
+        // If it ended just before, the next one with this key is news.
+        dismissed = if (live.any { it.key == key }) dismissed + key else dismissed,
         selected = selected.takeUnless { it == key },
         open = IslandState.Open.NONE,
     )

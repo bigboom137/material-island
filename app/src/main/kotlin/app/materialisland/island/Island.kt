@@ -32,7 +32,8 @@ object Island {
 
     fun flash(item: IslandItem, durationMs: Long) {
         _state.update { it.withFlash(item) }
-        if (_state.value.flash !== item) return
+        // Equal and not the same: the state keeps the one it has when nothing changed.
+        if (_state.value.flash != item) return
         flashMs = durationMs
         // Something the user opened stays until they close it.
         if (_state.value.open == IslandState.Open.NONE) startFlashTimeout()
@@ -46,14 +47,7 @@ object Island {
 
     fun expand(key: String? = null) {
         flashTimeout?.cancel()
-        _state.update {
-            it.copy(
-                open = IslandState.Open.ITEM,
-                selected = key ?: it.selected,
-                // System events have no expanded form: opening goes to what is underneath.
-                flash = it.flash as? Notice,
-            )
-        }
+        _state.update { it.expanded(key) }
     }
 
     fun openPanel() {
@@ -63,6 +57,8 @@ object Island {
     }
 
     fun collapse() {
+        // Otherwise something passing through would start its time over.
+        if (_state.value.open == IslandState.Open.NONE) return
         flashTimeout?.cancel()
         _state.update { it.collapsed() }
         if (_state.value.flash != null) startFlashTimeout()
