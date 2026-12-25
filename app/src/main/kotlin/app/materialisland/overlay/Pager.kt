@@ -70,7 +70,8 @@ class Pager {
 fun PageDots(keys: List<String>, current: String?, modifier: Modifier = Modifier) {
     val alpha by animateFloatAsState(if (keys.size > 1 && current in keys) 1f else 0f, label = "dots")
     val colors = LocalIslandColors.current
-    Row(modifier.graphicsLayer { this.alpha = alpha }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    // In the order they are swiped through, which no language turns around.
+    Row(modifier.graphicsLayer { this.alpha = alpha }, horizontalArrangement = Arrangement.Absolute.spacedBy(5.dp)) {
         keys.forEach { page ->
             key(page) {
                 val width by animateDpAsState(if (page == current) 16.dp else 6.dp, label = "dot")

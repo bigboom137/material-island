@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.materialisland.island.CloudiveTask
 import app.materialisland.island.IslandItem
@@ -276,8 +277,9 @@ private fun AroundCamera(size: Dp, lead: @Composable () -> Unit, trail: @Composa
 }
 
 /**
- * The camera row of an open island: [lead] and [trail] fill whatever the camera leaves free. They
- * hang a little lower than the camera, which is too close to the top edge to center text on.
+ * The camera row of an open island: [lead] and [trail] fill whatever the camera leaves free, [lead] on
+ * the side that reading starts from. They hang a little lower than the camera, which is too close to the
+ * top edge to center text on.
  */
 @Composable
 fun CameraRow(width: Dp, lead: @Composable () -> Unit, trail: @Composable () -> Unit) {
@@ -288,26 +290,28 @@ fun CameraRow(width: Dp, lead: @Composable () -> Unit, trail: @Composable () -> 
     }) { (leadNode, trailNode), _ ->
         val w = width.roundToPx()
         val inset = OPEN_EDGE.roundToPx()
-        val left = g.left(w)
-        val holeStart = g.holeLeft - g.clearance - left
-        val holeEnd = g.holeRight + g.clearance - left
+        val edge = g.left(w)
+        val holeStart = g.holeLeft - g.clearance - edge
+        val holeEnd = g.holeRight + g.clearance - edge
         val height = g.height
-        // The span each side may use, in island coordinates.
-        val (leadFrom, leadTo) = when (g.anchor) {
-            Anchor.START -> maxOf(inset, holeEnd) to w - inset
-            Anchor.CENTER -> inset to maxOf(inset, holeStart)
-            Anchor.END -> inset to minOf(w - inset, holeStart)
-        }
-        val trailTo = if (g.anchor == Anchor.END) minOf(w - inset, holeStart) else w - inset
-        val trailFrom = if (g.anchor == Anchor.CENTER) minOf(holeEnd, trailTo) else leadFrom
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val split = g.anchor == Anchor.CENTER
+        // What the camera leaves free, in island coordinates: a span on each side of it, or one for both.
+        val from = if (g.anchor == Anchor.START) maxOf(inset, holeEnd) else inset
+        val to = if (g.anchor == Anchor.END) minOf(w - inset, holeStart) else w - inset
+        val left = from to if (split) maxOf(from, holeStart) else to
+        val right = (if (split) minOf(holeEnd, to) else from) to to
+        val (leadFrom, leadTo) = if (rtl) right else left
+        val (trailFrom, trailTo) = if (rtl) left else right
         val t = trailNode.measure(Constraints(maxWidth = (trailTo - trailFrom).coerceAtLeast(0), maxHeight = height))
-        val leadMax = if (g.anchor == Anchor.CENTER) leadTo - leadFrom else leadTo - leadFrom - t.width
+        val taken = if (split || t.width == 0) 0 else t.width + 8.dp.roundToPx()
+        val leadMax = leadTo - leadFrom - taken
         val l = leadNode.measure(Constraints(maxWidth = leadMax.coerceAtLeast(0), maxHeight = height))
         val content = maxOf(l.height, t.height)
         val top = maxOf(18.dp.roundToPx(), (height - content) / 2)
         layout(w, maxOf(height, top + content)) {
-            l.place(leadFrom, top + (content - l.height) / 2)
-            t.place(trailTo - t.width, top + (content - t.height) / 2)
+            l.place(if (rtl) leadTo - l.width else leadFrom, top + (content - l.height) / 2)
+            t.place(if (rtl) trailFrom else trailTo - t.width, top + (content - t.height) / 2)
         }
     }
 }
