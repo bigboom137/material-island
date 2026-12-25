@@ -1,6 +1,8 @@
 package app.materialisland.overlay
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntRect
 import app.materialisland.island.IslandSettings
 import kotlin.math.roundToInt
 
@@ -21,6 +23,8 @@ data class IslandGeometry(
     /** Breathing room between the camera and content next to it. */
     val clearance: Int,
     val extraWidth: Int,
+    /** The camera itself; null when the phone has no cutout. */
+    val camera: IntRect? = null,
 ) {
     val holeWidth get() = holeRight - holeLeft
     val holeCenter get() = (holeLeft + holeRight) / 2
@@ -37,6 +41,16 @@ data class IslandGeometry(
             Anchor.END -> holeCenter + idleWidth / 2 - width
         }
         return wanted.coerceIn(margin, maxOf(margin, windowWidth - margin - width))
+    }
+
+    /** The middle of a line of this width drawn around the camera. Null where there is no room for one, as around a notch. */
+    fun ring(gap: Float, stroke: Float): Rect? {
+        val c = camera ?: return null
+        // Closer rather than cut off where the camera nearly touches the edge, so it stays concentric.
+        val room = minOf(c.top, c.left, windowWidth - c.right) - stroke
+        if (room < 0) return null
+        val out = minOf(gap, room) + stroke / 2
+        return Rect(c.left - out, c.top - out, c.right + out, c.bottom + out)
     }
 
     companion object {
@@ -62,6 +76,7 @@ data class IslandGeometry(
                 margin = dp(8),
                 clearance = dp(if (cutout.isReal) 8 else 4),
                 extraWidth = dp(settings.extraWidth),
+                camera = cutout.camera,
             )
         }
     }

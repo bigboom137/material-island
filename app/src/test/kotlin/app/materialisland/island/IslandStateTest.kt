@@ -302,6 +302,81 @@ class IslandStateTest {
         assertEquals(Presentation.Idle, IslandState().withFlash(charging).shown(settings.copy(battery = false)))
     }
 
+    @Test
+    fun `a ringing call is not covered, and brings nothing else into an app the island stays out of`() {
+        val closed = stateOf(timer, ringing).collapsed()
+        assertEquals(Presentation.Compact(ringing, timer), closed.shown())
+        assertEquals(Presentation.Compact(ringing, timer), closed.withFlash(message).shown())
+        val game = settings.copy(hiddenInApps = setOf("game"))
+        val inGame = closed.on { copy(foregroundPkg = "game") }
+        assertEquals(Presentation.Compact(ringing, null), inGame.shown(game))
+        assertEquals(Presentation.Compact(ringing, null), inGame.withFlash(message).shown(game))
+    }
+
+    @Test
+    fun `an open item that goes out of view does not open the next one`() {
+        val open = stateOf(download, timer).expanded("timer").on { copy(foregroundPkg = "timer") }
+        assertEquals(Presentation.Compact(download, null), open.shown())
+    }
+
+    @Test
+    fun `opening a message leaves nothing selected behind`() {
+        val open = stateOf(timer).withFlash(message).expanded("message")
+        assertEquals(Presentation.Expanded(message), open.shown())
+        assertNull(open.selected)
+        assertEquals(Presentation.Compact(timer, null), open.withoutFlash().shown())
+    }
+
+    @Test
+    fun `opening an item while a message arrives opens that item`() {
+        assertEquals(Presentation.Expanded(timer), stateOf(timer).withFlash(message).expanded("timer").shown())
+        assertEquals(Presentation.Expanded(timer), stateOf(timer).withFlash(charging).expanded(null).shown())
+    }
+
+    @Test
+    fun `swiping away what just ended does not hide the next one`() {
+        val state = stateOf(download).withoutLive("download").dismissing("download")
+        assertTrue(state.dismissed.isEmpty())
+        assertEquals(Presentation.Compact(download, null), state.withLive(download).shown())
+    }
+
+    @Test
+    fun `something the user turned off does not undo a switch`() {
+        val state = stateOf(download, timer).copy(selected = "download")
+        assertEquals("download", state.withLive(navigation, mayOpen = false).selected)
+        assertNull(state.withLive(navigation).selected)
+    }
+
+    @Test
+    fun `battery ring shows only where nothing else does`() {
+        val on = settings.copy(batteryRing = true)
+        val idle = IslandState().on { copy(battery = IslandState.Battery(60, charging = false)) }
+        assertTrue(showsBatteryRing(idle, on))
+        assertFalse(showsBatteryRing(idle, settings))
+        assertFalse(showsBatteryRing(IslandState(), on))
+        assertFalse(showsBatteryRing(idle.withLive(timer), on))
+        assertFalse(showsBatteryRing(idle.withFlash(message), on))
+        assertFalse(showsBatteryRing(idle.copy(open = IslandState.Open.PANEL), on))
+        // It takes no touches, so it does not need the camera's gestures.
+        val quiet = untouchable.copy(batteryRing = true)
+        assertTrue(showsBatteryRing(idle, quiet))
+        assertEquals(Presentation.Hidden, idle.shown(quiet))
+    }
+
+    @Test
+    fun `battery ring stays away wherever the island does, and in full screen`() {
+        val on = settings.copy(batteryRing = true)
+        val idle = IslandState().on { copy(battery = IslandState.Battery(60, charging = false)) }
+        assertFalse(showsBatteryRing(idle.on { copy(fullscreen = true) }, on))
+        assertFalse(showsBatteryRing(idle.on { copy(screenOn = false) }, on))
+        assertFalse(showsBatteryRing(idle.on { copy(placing = true) }, on))
+        assertFalse(showsBatteryRing(idle, on.copy(enabled = false)))
+        assertFalse(showsBatteryRing(idle.on { copy(foregroundPkg = "game") }, on.copy(hiddenInApps = setOf("game"))))
+        assertFalse(showsBatteryRing(idle.on { copy(landscape = true) }, on.copy(hideInLandscape = true)))
+        assertTrue(showsBatteryRing(idle.on { copy(locked = true) }, on))
+        assertFalse(showsBatteryRing(idle.on { copy(locked = true) }, on.copy(showOnLockScreen = false)))
+    }
+
     private val task = CloudiveTask(CloudiveTask.Phase.ACTING, "Opening Settings")
     private fun IslandState.hasRoom(s: IslandSettings = settings) = hasRoomFor(task, this, s)
 

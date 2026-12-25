@@ -46,7 +46,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TransformOrigin
@@ -82,6 +81,7 @@ import app.materialisland.island.SettingsStore
 import app.materialisland.island.neighbour
 import app.materialisland.island.pages
 import app.materialisland.island.present
+import app.materialisland.island.showsBatteryRing
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -102,6 +102,7 @@ fun IslandRoot(cutout: Cutout, touch: TouchSession, onBounds: (IntRect) -> Unit,
     val state by Island.state.collectAsStateWithLifecycle()
     val presentation = remember(state, settings) { present(state, settings) }
     val pages = remember(state, settings) { state.pages(settings).map { it.key } }
+    val ring = remember(state, settings) { showsBatteryRing(state, settings) }
 
     AppTheme(dark = true, lively = settings.lively) {
         val density = LocalDensity.current
@@ -116,6 +117,7 @@ fun IslandRoot(cutout: Cutout, touch: TouchSession, onBounds: (IntRect) -> Unit,
             LocalContentColor provides colors.content,
         ) {
             Box(Modifier.fillMaxSize().onSizeChanged { windowWidth = it.width }) {
+                if (settings.batteryRing && windowWidth > 0) BatteryRing(state.device.battery, ring)
                 if (windowWidth > 0) IslandScene(presentation, pages, settings, geometry, touch, onBounds, onTyping)
             }
         }
@@ -152,6 +154,7 @@ private fun IslandScene(
     var lastSecond by remember { mutableStateOf<LiveItem?>(null) }
     LaunchedEffect(second) { if (second != null) lastSecond = second }
     val split by animateFloatAsState(if (second != null) 1f else 0f, bouncy(settings.lively && second != null), label = "split")
+    val apart by remember { derivedStateOf { split > 0.01f } }
 
     val touchArea = remember { TouchArea() }
     LaunchedEffect(hidden, second != null) {
@@ -175,7 +178,7 @@ private fun IslandScene(
                         onBounds(touchArea.rect())
                     },
             ) {
-                (second ?: lastSecond)?.takeIf { split > 0.01f }?.let { Bubble(it) }
+                (second ?: lastSecond)?.takeIf { apart }?.let { Bubble(it) }
             }
             Pill(shown, pages, settings, geometry, touch, appear = { appear }, onTyping, onPlaced = {
                 touchArea.pill = it
@@ -256,6 +259,8 @@ private fun Pill(
     val density = LocalDensity.current.density
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    // Only open cards cast a shadow, and it grows with them.
+    val lift by animateFloatAsState(if (shown.isOpen) 1f else 0f, label = "lift")
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(shown)
     val prefs by rememberUpdatedState(settings)
@@ -371,8 +376,11 @@ private fun Pill(
                     geometry.height / 2f / size.height.coerceAtLeast(1f),
                 )
             }
-            .shadow(if (shown is Presentation.Compact || shown == Presentation.Idle) 0.dp else 12.dp, PillShape)
-            .clip(PillShape)
+            .graphicsLayer {
+                shadowElevation = 12.dp.toPx() * lift
+                shape = PillShape
+                clip = true
+            }
             .background(colors.surface)
             .glow(glow)
             .semantics {
@@ -504,7 +512,7 @@ fun IslandContent(p: Presentation, onTyping: (Boolean) -> Unit) {
     }
 }
 
-private val Presentation.isOpen
+val Presentation.isOpen
     get() = this is Presentation.Peek || this is Presentation.Expanded || this == Presentation.Panel
 
 // Things bounce as they arrive. Leaving, they just settle, or closing would look like a wobble.

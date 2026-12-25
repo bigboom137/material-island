@@ -18,6 +18,14 @@ data class Cutout(val rect: IntRect, val isReal: Boolean, val screen: IntSize) {
     val lens get() = minOf(rect.width, rect.height)
     val centerY get() = if (isReal && rect.top <= 0) rect.bottom - lens / 2 else rect.center.y
 
+    /** The camera without the part that only connects it to the edge. Null when there is none. */
+    val camera: IntRect?
+        get() = when {
+            !isReal || rect.isEmpty -> null
+            rect.top <= 0 -> IntRect(rect.left, rect.bottom - lens, rect.right, rect.bottom)
+            else -> rect
+        }
+
     /** What the user set by hand wins over what the phone reports. */
     fun corrected(spot: CameraSpot?): Cutout {
         if (spot == null || !spot.fits(screen.width, screen.height)) return this
