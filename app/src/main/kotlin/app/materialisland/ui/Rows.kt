@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,13 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -37,7 +41,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /** A titled stack of rows that reads as one card with hairline gaps. */
@@ -150,12 +156,17 @@ fun SliderRow(title: String, value: Int, range: IntRange, unit: String, onChange
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val state = remember(range) { SliderState(value.toFloat(), 0, range.first.toFloat()..range.last.toFloat()) }
+        // With a step for every value, a screen reader or keyboard always gets to the next one.
+        val state = remember(range) { SliderState(value.toFloat(), range.last - range.first - 1, range.first.toFloat()..range.last.toFloat()) }
         state.value = value.toFloat()
         Slider(
             state,
             onValueChange = { onChange(it.roundToInt()) },
-            modifier = Modifier.semantics { contentDescription = title },
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = "$value $unit"
+            },
+            track = { SliderDefaults.Track(it, drawTick = { _, _ -> }) },
         )
     }
 }
@@ -178,7 +189,12 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
                         options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                ) { Text(label(option), maxLines = 1) }
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) {
+                    // Large text would be cut off in a narrow button.
+                    val largest = LocalTextStyle.current.fontSize
+                    Text(label(option), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = largest))
+                }
             }
         }
     }
