@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,8 +154,9 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
 @Composable
 fun AppsPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame("Apps", onBack) {
     val context = LocalContext.current
-    fun names(apps: Set<String>) = apps.map(context::appLabel).sorted().joinToString()
-    var picking by remember { mutableStateOf<AppList?>(null) }
+    // Apps that are gone are kept for when they come back, but there is no name for them.
+    fun names(apps: Set<String>) = apps.map(context::appLabel).filterNot { it in apps }.sortedBy { it.lowercase() }.joinToString()
+    var picking by rememberSaveable { mutableStateOf<AppList?>(null) }
     Section("Turn the island off") {
         val hidden = remember(s.hiddenInApps) { names(s.hiddenInApps) }
         val muted = remember(s.mutedApps) { names(s.mutedApps) }
@@ -245,4 +247,5 @@ fun HidingPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFram
             update { copy(showOnLockScreen = it) }
         }
     }
+    TileOffer()
 }

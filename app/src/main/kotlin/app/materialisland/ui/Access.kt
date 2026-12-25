@@ -9,10 +9,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,9 +32,13 @@ import app.materialisland.sources.Missing
 import app.materialisland.sources.PanelActions
 import app.materialisland.sources.canReadHeadphones
 import app.materialisland.sources.refreshHeadphones
+import kotlinx.coroutines.delay
 
 data class Access(
+    /** The service that draws the island is on. */
     val accessibility: Boolean,
+    /** Android says that service is on, but it is not there: it crashed, or Android gave up on it. */
+    val stuck: Boolean,
     val notifications: Boolean,
     val brightness: Boolean,
     val doNotDisturb: Boolean,
@@ -43,15 +51,33 @@ fun rememberAccess(): Access {
     val context = LocalContext.current
     fun read() = Access(
         accessibility = false,
+        stuck = false,
         notifications = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
         brightness = Settings.System.canWrite(context),
         doNotDisturb = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
         headphones = context.canReadHeadphones(),
     )
     var access by remember { mutableStateOf(read()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = read() }
+    var resumed by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        access = read()
+        resumed++
+    }
     val running by IslandService.running.collectAsStateWithLifecycle()
-    return access.copy(accessibility = running)
+    val enabled = remember(running, resumed) { context.isServiceEnabled() }
+    // Right after the app starts the service is still on its way, which is no reason to ask for it.
+    var waiting by remember(running, enabled) { mutableStateOf(enabled && !running) }
+    LaunchedEffect(running, enabled) {
+        delay(3_000)
+        waiting = false
+    }
+    return access.copy(accessibility = running || waiting, stuck = enabled && !running && !waiting)
+}
+
+private fun Context.isServiceEnabled(): Boolean {
+    val ours = ComponentName(this, IslandService::class.java)
+    return Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        .split(':').any { ComponentName.unflattenFromString(it) == ours }
 }
 
 /** What the quick panel's buttons lack at the moment. Asked again once the user has granted something. */
@@ -90,11 +116,21 @@ fun Context.openBrightnessAccess() = open(Intent(Settings.ACTION_MANAGE_WRITE_SE
 @Composable
 fun rememberHeadphoneRequest(): () -> Unit {
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    fun saidNoOnce() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) == true
+    var couldAsk by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) context.refreshHeadphones() else context.openAppInfo()
+        when {
+            granted -> context.refreshHeadphones()
+            // The user has just said no, so leave it at that.
+            couldAsk || saidNoOnce() -> Unit
+            else -> context.openAppInfo()
+        }
     }
     return {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.canReadHeadphones()) {
+            couldAsk = saidNoOnce()
             request.launch(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
             context.openAppInfo()
@@ -113,10 +149,11 @@ private fun Intent.highlight(component: ComponentName) = apply {
     putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
 }
 
-private fun Context.open(intent: Intent, fallback: Intent? = null) {
+/** Not every phone has every page of Android's settings, or a browser. */
+fun Context.open(intent: Intent, fallback: Intent? = null) {
     try {
         startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        if (fallback != null) startActivity(fallback) else throw e
+    } catch (_: ActivityNotFoundException) {
+        if (fallback != null) open(fallback) else Toast.makeText(this, "This phone has nothing to open that with", Toast.LENGTH_LONG).show()
     }
 }
