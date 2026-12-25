@@ -30,6 +30,14 @@ data class IslandSettings(
     /** Or it goes at once, and [pausedMinutes] does not matter. */
     val hidePaused: Boolean = false,
     val urgentOnly: Boolean = true,
+    /** Swiping a message off the island also takes it out of the notification shade. */
+    val swipeClearsMessages: Boolean = false,
+    /** The title of a song appears for a moment when it starts. */
+    val announceTracks: Boolean = false,
+    /** Says so once the phone has charged to this many percent; 0 for never. */
+    val chargedAt: Int = 0,
+    /** Draws the phone's battery as a ring around the camera while nothing is showing. */
+    val batteryRing: Boolean = false,
 
     val hideInLandscape: Boolean = false,
     val hideInFullscreen: Boolean = false,
@@ -68,6 +76,8 @@ data class IslandSettings(
     val panelHeadphones: Boolean = true,
     /** The buttons for asking Cloudive something, if it is there. */
     val panelCloudive: Boolean = true,
+    /** What is playing, with its buttons. */
+    val panelPlayer: Boolean = true,
     /** Seconds without a touch before the quick panel closes; 0 leaves it open. */
     val panelCloseSeconds: Int = 0,
 ) {

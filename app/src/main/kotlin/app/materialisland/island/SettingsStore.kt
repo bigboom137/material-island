@@ -39,6 +39,10 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             pausedMinutes = prefs.getInt("pausedMinutes", d.pausedMinutes),
             hidePaused = prefs.getBoolean("hidePaused", d.hidePaused),
             urgentOnly = prefs.getBoolean("urgentOnly", d.urgentOnly),
+            swipeClearsMessages = prefs.getBoolean("swipeClearsMessages", d.swipeClearsMessages),
+            announceTracks = prefs.getBoolean("announceTracks", d.announceTracks),
+            chargedAt = prefs.getInt("chargedAt", d.chargedAt),
+            batteryRing = prefs.getBoolean("batteryRing", d.batteryRing),
             // Up to 1.5 both were on by default, and saved without the ".v2" along with any other change.
             hideInLandscape = prefs.getBoolean("hideInLandscape.v2", d.hideInLandscape),
             hideInFullscreen = prefs.getBoolean("hideInFullscreen.v2", d.hideInFullscreen),
@@ -66,6 +70,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
             panelBattery = prefs.getBoolean("panelBattery", d.panelBattery),
             panelHeadphones = prefs.getBoolean("panelHeadphones", d.panelHeadphones),
             panelCloudive = prefs.getBoolean("panelCloudive", d.panelCloudive),
+            panelPlayer = prefs.getBoolean("panelPlayer", d.panelPlayer),
             panelCloseSeconds = prefs.getInt("panelCloseSeconds", d.panelCloseSeconds),
         )
     }
@@ -97,6 +102,10 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putInt("pausedMinutes", s.pausedMinutes)
         putBoolean("hidePaused", s.hidePaused)
         putBoolean("urgentOnly", s.urgentOnly)
+        putBoolean("swipeClearsMessages", s.swipeClearsMessages)
+        putBoolean("announceTracks", s.announceTracks)
+        putInt("chargedAt", s.chargedAt)
+        putBoolean("batteryRing", s.batteryRing)
         putBoolean("hideInLandscape.v2", s.hideInLandscape)
         putBoolean("hideInFullscreen.v2", s.hideInFullscreen)
         putBoolean("hideForOpenApp", s.hideForOpenApp)
@@ -123,6 +132,7 @@ class SettingsStore private constructor(private val prefs: SharedPreferences) {
         putBoolean("panelBattery", s.panelBattery)
         putBoolean("panelHeadphones", s.panelHeadphones)
         putBoolean("panelCloudive", s.panelCloudive)
+        putBoolean("panelPlayer", s.panelPlayer)
         putInt("panelCloseSeconds", s.panelCloseSeconds)
     }
 
