@@ -55,6 +55,41 @@ class IslandGeometryTest {
     }
 
     @Test
+    fun `battery ring is concentric with the camera, wherever that is`() {
+        fun check(cutout: Cutout) {
+            val g = geometry(cutout)
+            val ring = g.ring(gap = 4f, stroke = 6f)!!
+            val camera = g.camera!!
+            assertEquals((camera.left + camera.right) / 2f, ring.center.x, 0.01f)
+            assertEquals((camera.top + camera.bottom) / 2f, ring.center.y, 0.01f)
+            // Clear of the lens, and in the middle of the island that grows over it.
+            assertEquals(camera.top - 7f, ring.top, 0.01f)
+            assertEquals(g.holeCenter.toFloat(), ring.center.x, 1f)
+            assertEquals(g.top + g.height / 2f, ring.center.y, 1f)
+        }
+        check(reported)
+        check(Cutout(IntRect(40, 30, 120, 110), isReal = true, screen))
+        check(Cutout(IntRect(960, 30, 1040, 110), isReal = true, screen))
+        check(reported.corrected(spot))
+        // Reported as reaching the edge, though the lens does not.
+        check(Cutout(IntRect(500, 0, 580, 110), isReal = true, screen))
+        // Two lenses in one.
+        check(Cutout(IntRect(860, 30, 1000, 110), isReal = true, screen))
+    }
+
+    @Test
+    fun `battery ring needs a camera with room around it`() {
+        assertNull(geometry(Cutout(IntRect(540, 40, 540, 40), isReal = false, screen)).ring(4f, 6f))
+        assertNull(geometry(Cutout(IntRect(300, 0, 780, 90), isReal = true, screen)).ring(4f, 6f))
+        // Tighter close to the edge, and still in the middle.
+        val close = geometry(Cutout(IntRect(500, 8, 580, 88), isReal = true, screen)).ring(4f, 6f)!!
+        assertEquals(3f, close.top, 0.01f)
+        assertEquals(48f, close.center.y, 0.01f)
+        // Where it was set by hand it is there even when the phone reports nothing.
+        assertEquals(108f, geometry(Cutout(IntRect(540, 40, 540, 40), isReal = false, screen).corrected(spot)).ring(4f, 6f)!!.center.x, 1f)
+    }
+
+    @Test
     fun `camera survives being saved`() {
         assertEquals(spot, CameraSpot.decode(spot.encode()))
         assertNull(CameraSpot.decode(null))

@@ -47,6 +47,7 @@ import app.materialisland.island.Presentation
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.present
 import app.materialisland.service.CloudiveLink
+import app.materialisland.sources.phoneBattery
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -142,6 +143,7 @@ class IslandOverlay(private val context: Context) {
         windows.addView(touch, touchParams)
 
         scope.launch { watchFullscreen() }
+        scope.launch { watchBattery() }
         scope.launch { SettingsStore.get(context).settings.collect { fitCanvas() } }
         scope.launch {
             snapshotFlow { bounds }.conflate().collect {
@@ -151,12 +153,16 @@ class IslandOverlay(private val context: Context) {
             }
         }
         scope.launch {
-            combine(Island.state, SettingsStore.get(context).settings) { state, settings -> present(state, settings) to settings }
+            combine(Island.state, SettingsStore.get(context).settings) { state, settings ->
+                val shown = present(state, settings)
+                Triple(shown, settings, state.open != IslandState.Open.NONE && !shown.isOpen)
+            }
                 .distinctUntilChanged()
-                .collect { (it, settings) ->
+                .collect { (it, settings, nothingOpen) ->
                     val hidden = it == Presentation.Hidden
-                    // Whatever was open must not spring back when the island returns.
-                    if (hidden && touch.visibility == View.VISIBLE) Island.collapse()
+                    // What was open went out of view. It must not spring back later, or keep messages away until
+                    // then. A call that came in while hidden, as with the screen off, opens once it can be seen.
+                    if (nothingOpen && (!hidden || touch.visibility == View.VISIBLE)) Island.collapse()
                     touch.visibility = if (hidden) View.GONE else View.VISIBLE
                     touch.describe(it, settings)
                 }
@@ -164,7 +170,11 @@ class IslandOverlay(private val context: Context) {
     }
 
     /** The user can change the display size while we run. */
-    fun onConfigurationChanged() = fitCanvas()
+    fun onConfigurationChanged() {
+        fitCanvas()
+        // The camera may be somewhere else now, or a different size, even where the insets stay the same.
+        canvas.requestApplyInsets()
+    }
 
     private fun fitCanvas() {
         if (canvasParams.height == canvasHeight) return
@@ -183,19 +193,30 @@ class IslandOverlay(private val context: Context) {
 
     /**
      * The overlay sits above the status bar, so its own insets never mention it. The window
-     * metrics do, but nothing announces a change, hence the slow poll while the screen is on.
+     * metrics do, but nothing announces a change, hence the slow poll while the screen is on and it matters.
      */
     private suspend fun watchFullscreen() {
-        Island.state
-            .map { Triple(it.device.screenOn, it.device.landscape, it.device.foregroundPkg) }
+        val matters = SettingsStore.get(context).settings.map { it.hideInFullscreen || it.batteryRing }
+        combine(Island.state.map { it.device }, matters) { device, always ->
+            // Sideways it always does: an empty island takes no touches from a video or game.
+            (device.screenOn && (always || device.landscape)) to device.foregroundPkg
+        }
             .distinctUntilChanged()
-            .collectLatest { (screenOn) ->
-                while (screenOn) {
+            .collectLatest { (watch) ->
+                while (watch) {
                     delay(150)
                     val bars = windows.currentWindowMetrics.windowInsets
                     Island.updateDevice { copy(fullscreen = !bars.isVisible(WindowInsets.Type.statusBars())) }
                     delay(850)
                 }
+            }
+    }
+
+    private suspend fun watchBattery() {
+        combine(Island.state, SettingsStore.get(context).settings) { state, settings -> settings.batteryRing && state.device.screenOn }
+            .distinctUntilChanged()
+            .collectLatest { watch ->
+                if (watch) context.phoneBattery().collect { Island.updateDevice { copy(battery = it) } }
             }
     }
 
@@ -420,7 +441,8 @@ class IslandOverlay(private val context: Context) {
 
     private companion object {
         const val CANVAS_HEIGHT_DP = 480
-        const val MAX_SPOKEN_ACTIONS = 6
+        /** Android keeps room for 32. */
+        const val MAX_SPOKEN_ACTIONS = 24
     }
 }
 

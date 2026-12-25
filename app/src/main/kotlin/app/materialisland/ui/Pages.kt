@@ -199,6 +199,11 @@ fun LookPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFrame(
     Section("Motion") {
         SwitchRow("Bouncy motion", s.lively) { update { copy(lively = it) } }
     }
+    Section("While nothing is showing") {
+        SwitchRow("Battery ring around the camera", s.batteryRing, "Green while charging, red when low") {
+            update { copy(batteryRing = it) }
+        }
+    }
     Section("Open cards") {
         SwitchRow("Colour glow", s.glow, "From the album art, the app or the kind of activity") { update { copy(glow = it) } }
     }

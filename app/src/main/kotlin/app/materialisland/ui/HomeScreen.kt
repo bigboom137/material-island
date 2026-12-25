@@ -131,7 +131,7 @@ fun PhonePreview(s: IslandSettings, modifier: Modifier = Modifier) {
         val left = width / 2 - lens / 2
         val top = constraints.maxHeight / 2 - lens / 2
         val cutout = Cutout(IntRect(left, top, left + lens, top + lens), isReal = true, IntSize(width, constraints.maxHeight))
-        IslandPreview(cutout, s, Modifier.fillMaxSize())
+        IslandPreview(cutout, s, Modifier.fillMaxSize(), ring = s.batteryRing)
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(Color.Black, lens / 2f, center)
             drawCircle(Color(0xFF1B2233), lens / 3.4f, center)
