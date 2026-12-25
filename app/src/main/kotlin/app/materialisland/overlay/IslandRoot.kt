@@ -76,6 +76,7 @@ import app.materialisland.island.GestureAction
 import app.materialisland.island.Island
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.LiveItem
+import app.materialisland.island.Media
 import app.materialisland.island.Presentation
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.neighbour
@@ -486,7 +487,7 @@ fun Morph(target: Presentation, lively: Boolean, pager: Pager = remember { Pager
 
 private fun contentKey(p: Presentation) = when (p) {
     Presentation.Hidden, Presentation.Idle -> "idle"
-    is Presentation.Compact -> "compact:${p.item.key}"
+    is Presentation.Compact -> if (p.titled) "titled:${p.item.key}" else "compact:${p.item.key}"
     is Presentation.Peek -> "peek:${p.notice.key}"
     is Presentation.Expanded -> "expanded:${p.item.key}"
     Presentation.Panel -> "panel"
@@ -496,7 +497,7 @@ private fun contentKey(p: Presentation) = when (p) {
 fun IslandContent(p: Presentation, onTyping: (Boolean) -> Unit) {
     when (p) {
         Presentation.Hidden, Presentation.Idle -> IdleContent()
-        is Presentation.Compact -> CompactContent(p.item)
+        is Presentation.Compact -> if (p.titled && p.item is Media) TitledMedia(p.item) else CompactContent(p.item)
         is Presentation.Peek -> PeekContent(p.notice)
         is Presentation.Expanded -> ExpandedContent(p.item, onTyping)
         Presentation.Panel -> PanelContent()

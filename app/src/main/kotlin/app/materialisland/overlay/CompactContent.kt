@@ -94,7 +94,7 @@ fun BubbleGlyph(item: LiveItem) {
 
 /** A big camera makes the island taller, but should not make everything in it bigger too. */
 @Composable
-private fun pictureSize(): Dp =
+internal fun pictureSize(): Dp =
     minOf(with(LocalDensity.current) { LocalGeometry.current.height.toDp() } - 10.dp, 26.dp)
 
 /** Where it comes from: the app's own icon whenever there is one. */
@@ -125,12 +125,12 @@ private fun ItemIcon(item: IslandItem, size: Dp) {
 
 /** How it is going. */
 @Composable
-private fun ItemStatus(item: IslandItem, size: Dp) {
+internal fun ItemStatus(item: IslandItem, size: Dp) {
     val accent = LocalIslandColors.current.accent
     val ring = size - 2.dp
     when (item) {
         is Media -> {
-            val color = item.accentOr(accent)
+            val color = item.accent()
             if (item.durationMs > 0) {
                 val position = mediaPosition(item)
                 Ring(position.toFloat() / item.durationMs, color, ring)
@@ -194,7 +194,7 @@ private fun Ring(progress: Float?, color: Color, size: Dp) {
 private fun Glyph(icon: ImageVector, tint: Color) = Icon(icon, null, Modifier.size(20.dp), tint)
 
 @Composable
-fun Label(text: String, color: Color = LocalIslandColors.current.content) {
+fun Label(text: String, color: Color = LocalIslandColors.current.content, maxWidth: Dp = 116.dp) {
     val style = MaterialTheme.typography.labelLarge
     // The island cannot grow with the font size, so large text stops before it touches the edge.
     val room = with(LocalDensity.current) { (LocalGeometry.current.height * 0.44f).toSp() }
@@ -210,7 +210,7 @@ fun Label(text: String, color: Color = LocalIslandColors.current.content) {
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 116.dp),
+        modifier = Modifier.widthIn(max = maxWidth),
     )
 }
 

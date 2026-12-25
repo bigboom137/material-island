@@ -4,7 +4,7 @@ package app.materialisland.island
 data class IslandState(
     /** Ongoing items, oldest first. */
     val live: List<LiveItem> = emptyList(),
-    /** Shown over the live items until it times out. */
+    /** Shown over the live items until it times out. One of them, when it is a song saying its name. */
     val flash: IslandItem? = null,
     /** Live item the user switched to; null follows priority. */
     val selected: String? = null,
@@ -37,7 +37,8 @@ sealed interface Presentation {
     /** Nothing going on, so nothing is drawn. The camera still takes gestures. */
     data object Idle : Presentation
 
-    data class Compact(val item: IslandItem, val second: LiveItem?) : Presentation
+    /** [titled] when it is a song that just started, which says its name. */
+    data class Compact(val item: IslandItem, val second: LiveItem?, val titled: Boolean = false) : Presentation
 
     /** A message that just arrived. */
     data class Peek(val notice: Notice) : Presentation
@@ -97,7 +98,10 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
         }
     }
     if (state.open == IslandState.Open.ITEM && current != null) return Presentation.Expanded(current)
-    if (flash != null) return Presentation.Compact(flash, null)
+    // The live one has the latest on it. Without that, the song is over or not to be seen.
+    val song = (flash as? Media)?.let { live.firstOrNull { item -> item.key == it.key } }
+    if (song != null) return Presentation.Compact(song, null, titled = true)
+    if (flash != null && flash !is Media) return Presentation.Compact(flash, null)
     if (current != null) return Presentation.Compact(current, live.firstOrNull { it.key != current.key })
     // In a sideways video or game the camera is elsewhere, and what is here is the app's to be touched.
     val overApp = device.landscape && device.fullscreen && !device.locked
@@ -152,6 +156,7 @@ fun IslandState.withoutLive(key: String): IslandState {
         live = live.filterNot { it.key == key },
         dismissed = dismissed - key,
         selected = selected.takeUnless { it == key },
+        flash = flash.takeUnless { it is Media && it.key == key },
         open = if (closes) IslandState.Open.NONE else open,
     )
 }

@@ -2,8 +2,6 @@ package app.materialisland.overlay
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +25,7 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -41,14 +34,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,23 +48,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.materialisland.island.CloudiveTask
 import app.materialisland.island.Island
@@ -149,115 +130,6 @@ fun ExpandedContent(item: LiveItem, onTyping: (Boolean) -> Unit) {
         is Notice -> ExpandedNotice(item, onTyping)
         is Torch -> ExpandedTorch(item)
         is CloudiveTask -> ExpandedCloudive(item)
-    }
-}
-
-@Composable
-private fun ExpandedMedia(media: Media) {
-    val colors = LocalIslandColors.current
-    val accent = media.accentOr(colors.accent)
-    val onAccent = if (accent.luminance() > 0.4f) Color(0xFF16161A) else Color.White
-    val width = openWidth()
-    Column(Modifier.width(width)) {
-        CameraRow(
-            width,
-            lead = { Caption(media.appName) },
-            trail = { Waveform(media.playing, accent, Modifier.size(20.dp, 16.dp)) },
-        )
-        Column(
-            Modifier.padding(OpenPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (media.art != null) {
-                    Picture(media.art, 72.dp, RoundedCornerShape(20.dp))
-                } else {
-                    Badge(72.dp, colors.raised) { Icon(Icons.Rounded.MusicNote, null, tint = accent) }
-                }
-                TitleAndText(media.title, media.artist, textLines = 1, modifier = Modifier.weight(1f), large = true)
-            }
-            // Time runs left to right in every language's media controls.
-            if (media.durationMs > 0) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Scrubber(media, accent) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MorphButton(media.controls::previous, "Previous", Modifier.weight(1f), enabled = media.canSkipPrevious) {
-                    Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(28.dp))
-                }
-                MorphButton(
-                    media.controls::playPause,
-                    if (media.playing) "Pause" else "Play",
-                    Modifier.weight(1.5f),
-                    container = accent,
-                    contentColor = onAccent,
-                    restCorner = if (media.playing) 18.dp else 28.dp,
-                ) {
-                    Icon(if (media.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(30.dp))
-                }
-                MorphButton(media.controls::next, "Next", Modifier.weight(1f), enabled = media.canSkipNext) {
-                    Icon(Icons.Rounded.SkipNext, null, Modifier.size(28.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Scrubber(media: Media, accent: Color) {
-    val colors = LocalIslandColors.current
-    val latest by rememberUpdatedState(media)
-    // Where the finger is, while it is down. Negative means not scrubbing.
-    var scrub by remember { mutableFloatStateOf(-1f) }
-    val position = mediaPosition(media)
-    val played = position.toFloat() / media.durationMs
-    val fraction = if (scrub >= 0) scrub else played
-    val shownMs = if (scrub >= 0) (scrub * media.durationMs).toLong() else position
-    val seek = { to: Float -> latest.controls.seekTo((to.coerceIn(0f, 1f) * latest.durationMs).toLong()) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(24.dp)
-                .semantics {
-                    contentDescription = "Position"
-                    progressBarRangeInfo = ProgressBarRangeInfo(played, 0f..1f)
-                    if (media.canSeek) setProgress { seek(it); true }
-                }
-                .then(
-                    if (!media.canSeek) {
-                        Modifier
-                    } else {
-                        Modifier
-                            .pointerInput(Unit) { detectTapGestures { seek(it.x / size.width) } }
-                            .pointerInput(Unit) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = { seek(scrub); scrub = -1f },
-                                    onDragCancel = { scrub = -1f },
-                                ) { change, _ ->
-                                    change.consume()
-                                    scrub = (change.position.x / size.width).coerceIn(0f, 1f)
-                                }
-                            }
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            LinearWavyProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = accent,
-                trackColor = colors.raised,
-                amplitude = { if (media.playing && scrub < 0) 1f else 0f },
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Caption(formatSeconds(shownMs / 1000))
-            Caption(formatSeconds(media.durationMs / 1000))
-        }
     }
 }
 
@@ -548,13 +420,13 @@ private fun NoticePicture(notice: Notice, size: Dp) {
 }
 
 @Composable
-private fun Badge(size: Dp, color: Color, content: @Composable () -> Unit) = Box(
+internal fun Badge(size: Dp, color: Color, content: @Composable () -> Unit) = Box(
     Modifier.size(size).clip(MaterialShapes.Cookie12Sided.toShape()).background(color),
     contentAlignment = Alignment.Center,
 ) { content() }
 
 @Composable
-private fun TitleAndText(
+internal fun TitleAndText(
     title: String,
     text: String,
     textLines: Int,

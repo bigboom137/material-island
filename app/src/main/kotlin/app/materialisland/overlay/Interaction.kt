@@ -147,7 +147,7 @@ fun Presentation.spokenText(): String = when (this) {
 }
 
 private fun IslandItem.spokenText(): String = when (this) {
-    is Media -> "$title, $artist, ${if (playing) "playing" else "paused"}"
+    is Media -> listOf(title, artist, if (playing) "playing" else "paused").filter { it.isNotBlank() }.joinToString()
     is Notice -> "$appName. $title. $text"
     is Torch -> "Flashlight on"
     is CloudiveTask -> "Cloudive. $text"
@@ -160,8 +160,9 @@ fun Presentation.spokenActions(context: Context, settings: IslandSettings): List
         when (val item = item) {
             is Media -> {
                 add((if (item.playing) "Pause" else "Play") to item.controls::playPause)
-                if (item.canSkipNext) add("Next" to item.controls::next)
-                if (item.canSkipPrevious) add("Previous" to item.controls::previous)
+                if (item.canSkipNext) add(item.nextLabel to item.controls::next)
+                if (item.canSkipPrevious) add(item.previousLabel to item.controls::previous)
+                item.extras.forEach { extra -> add(extra.label to { item.controls.extra(extra.id) }) }
             }
             is Notice -> item.actions.filter { it.reply == null }.forEach { action ->
                 add(action.title to { NotificationService.run(context, action) })

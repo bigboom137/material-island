@@ -420,7 +420,7 @@ class IslandOverlay(private val context: Context) {
 
     private companion object {
         const val CANVAS_HEIGHT_DP = 480
-        const val MAX_SPOKEN_ACTIONS = 6
+        const val MAX_SPOKEN_ACTIONS = 8
     }
 }
 

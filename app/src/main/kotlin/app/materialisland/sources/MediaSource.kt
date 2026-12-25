@@ -3,16 +3,20 @@ package app.materialisland.sources
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,18 +24,37 @@ import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.os.BundleCompat
+import app.materialisland.island.ANNOUNCE_MS
 import app.materialisland.island.Island
 import app.materialisland.island.Media
 import app.materialisland.island.MediaControls
+import app.materialisland.island.MediaExtra
 import app.materialisland.island.SettingsStore
+import app.materialisland.island.Track
+import app.materialisland.island.announces
+import app.materialisland.island.mediaSteps
+import app.materialisland.island.track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Follows every media session on the device. Needs an active notification listener. */
 class MediaSource(private val context: Context, private val listener: ComponentName) {
     private val manager = context.getSystemService(MediaSessionManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val sessions = mutableMapOf<MediaSession.Token, Session>()
     /** Which session each media notification is for. Android leaves that out when it reports one as removed. */
     private val notices = mutableMapOf<String, MediaSession.Token>()
+    /** What each app played last. Not kept by session, because some apps start a new one for every song. */
+    private val heard = mutableMapOf<String, Track>()
+    /** What already plays when we arrive has not just started. */
+    private var arriving = false
     /** Delayed messages stand still while the phone sleeps, so check again when it wakes. */
     private val onWake = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = sessions.values.forEach { it.expireIfStale() }
@@ -43,7 +66,9 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
     fun start() {
         manager.addOnActiveSessionsChangedListener(onSessionsChanged, listener, handler)
+        arriving = true
         sync(manager.getActiveSessions(listener))
+        arriving = false
         context.registerReceiver(onWake, IntentFilter(Intent.ACTION_SCREEN_ON))
     }
 
@@ -51,6 +76,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         context.unregisterReceiver(onWake)
         manager.removeOnActiveSessionsChangedListener(onSessionsChanged)
         sync(emptyList())
+        scope.coroutineContext.cancelChildren()
     }
 
     fun noticePosted(sbn: StatusBarNotification) {
@@ -61,7 +87,10 @@ class MediaSource(private val context: Context, private val listener: ComponentN
             notices.remove(sbn.key)
         } else {
             notices[sbn.key] = token
-            sessions[token]?.noticeIsBack()
+            sessions[token]?.run {
+                noticePicture(sbn.notification.getLargeIcon())
+                noticeIsBack()
+            }
         }
     }
 
@@ -83,12 +112,26 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         private val key = "media:${controller.packageName}:${controller.sessionToken.hashCode()}"
         private val appName = context.appLabel(controller.packageName)
-        private val appIcon =
+        /** Most sessions never play anything, so not before it is needed. */
+        private val appIcon by lazy {
             context.appIcon(controller.packageName, (32 * context.resources.displayMetrics.density).toInt())
-        private var title = ""
-        private var artist = ""
-        private var art: android.graphics.Bitmap? = null
+        }
+        private var track = Track("", "")
+        private var trackSince = 0L
+
+        private var art: Bitmap? = null
         private var accent: Int? = null
+        /** The song [art] belongs to. The last picture stays for a moment while the next one is on its way. */
+        private var artTrack: Track? = null
+        private var artJob: Job? = null
+        private var pictures = Pictures(null, emptyList())
+        /** On the notification, for apps that leave the picture out of the session. */
+        private var noticeIcon: Icon? = null
+
+        private var extras = emptyList<MediaExtra>()
+        private val shapes = mutableMapOf<Int, Bitmap?>()
+        private var shapesJob: Job? = null
+
         private var durationMs = 0L
         private var shown = false
         private var pausedAt = 0L
@@ -106,18 +149,80 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             val description = metadata?.description
-            title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: description?.title?.toString().orEmpty()
-            artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: description?.subtitle?.toString().orEmpty()
+            val now = Track(
+                title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.ifBlank { null }
+                    ?: description?.title?.toString().orEmpty(),
+                artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.ifBlank { null }
+                    ?: description?.subtitle?.toString().orEmpty(),
+            )
+            if (!now.isSameAs(track)) trackSince = SystemClock.elapsedRealtime()
+            track = now
             durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0) ?: 0
-            art = (
+            pictures = Pictures(
                 metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                     ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                    ?: description?.iconBitmap
-                )?.fitted()
-            accent = art?.accentColor()
+                    ?: description?.iconBitmap,
+                ART_URIS.mapNotNull { metadata?.getString(it) }.distinct().map(Uri::parse)
+                    .filter { it.scheme == ContentResolver.SCHEME_CONTENT },
+            )
+            loadArt()
             publish()
+        }
+
+        fun noticePicture(icon: Icon?) {
+            noticeIcon = icon
+            if (pictures.bitmap == null) loadArt()
+        }
+
+        private fun loadArt() {
+            artJob?.cancel()
+            val from = pictures
+            val icon = noticeIcon
+            val wanted = track
+            val before = art to accent
+            artJob = scope.launch {
+                // Metadata tends to come in steps, and a picture that comes and goes flickers. But the
+                // last song's should not stay if this one has none.
+                val giveUp = launch {
+                    delay(trackSince + ART_GRACE_MS - SystemClock.elapsedRealtime())
+                    if (art != null && !wanted.isSameAs(artTrack)) {
+                        art = null
+                        accent = null
+                        publish()
+                    }
+                }
+                val (found, colour) = withContext(Dispatchers.IO) {
+                    val picture = from.bitmap?.fitted() ?: from.uris.firstNotNullOfOrNull { context.pictureAt(it) }
+                        ?: icon?.pictureOrNull(context)
+                    // The same one again, as with every like or change of volume.
+                    if (picture != null && before.first?.sameAs(picture) == true) before
+                    else picture to picture?.accentColor()
+                }
+                if (found == null) return@launch
+                giveUp.cancel()
+                art = found
+                accent = colour
+                artTrack = wanted
+                publish()
+            }
+        }
+
+        /** The app's own buttons. They change together, once there is a picture for each. */
+        private fun refreshExtras(state: PlaybackState) {
+            val wanted = state.customActions.filter { !it.name.isNullOrBlank() }.take(MediaExtra.MAX)
+            val missing = wanted.map { it.icon }.filter { it !in shapes }
+            if (missing.isEmpty()) {
+                extras = wanted.map { MediaExtra(it.action, it.name.toString(), shapes[it.icon]) }
+            } else if (shapesJob?.isActive != true) {
+                shapesJob = scope.launch {
+                    val px = (24 * context.resources.displayMetrics.density).toInt()
+                    shapes += withContext(Dispatchers.IO) {
+                        missing.associateWith { context.buttonShape(controller.packageName, it, px) }
+                    }
+                    shapesJob = null
+                    publish()
+                }
+            }
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
@@ -129,11 +234,12 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         private fun publish() {
             val state = controller.playbackState
-            val playing = state?.state in PLAYING
+            // On its way to another song it is neither playing nor paused, so it stays what it was.
+            val playing = state?.state in PLAYING || state?.state in BETWEEN && shown && pausedAt == 0L
             handler.removeCallbacks(expirePaused)
-            if (!playing) dismissed = false
+            if (!playing && state?.state !in BETWEEN) dismissed = false
             when {
-                state == null || state.state in ENDED || title.isEmpty() -> return hide()
+                state == null || state.state in ENDED || track.title.isBlank() -> return hide()
                 dismissed || noticeGone && !playing -> return hide()
                 // Sessions linger for days after use. Only pick one up once it plays.
                 !playing && !shown -> return
@@ -145,28 +251,39 @@ class MediaSource(private val context: Context, private val listener: ComponentN
                 }
             }
             shown = true
-            val can = { action: Long -> state.actions and action != 0L }
-            Island.show(
-                Media(
-                    key = key,
-                    pkg = controller.packageName,
-                    appName = appName,
-                    title = title,
-                    artist = artist,
-                    art = art,
-                    appIcon = appIcon,
-                    accent = accent,
-                    playing = playing,
-                    positionMs = state.position.coerceAtLeast(0),
-                    positionAt = state.lastPositionUpdateTime.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
-                    speed = if (state.state == PlaybackState.STATE_BUFFERING) 0f else state.playbackSpeed,
-                    durationMs = durationMs,
-                    canSkipPrevious = can(PlaybackState.ACTION_SKIP_TO_PREVIOUS),
-                    canSkipNext = can(PlaybackState.ACTION_SKIP_TO_NEXT),
-                    canSeek = can(PlaybackState.ACTION_SEEK_TO),
-                    controls = this,
-                ),
+            refreshExtras(state)
+            val steps = mediaSteps(state.actions, durationMs)
+            val media = Media(
+                key = key,
+                pkg = controller.packageName,
+                appName = appName,
+                title = track.title,
+                artist = track.artist,
+                art = art,
+                appIcon = appIcon,
+                accent = accent,
+                playing = playing,
+                positionMs = state.position.coerceAtLeast(0),
+                positionAt = state.lastPositionUpdateTime.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
+                speed = if (state.state in MOVING) state.playbackSpeed else 0f,
+                // How long it is says nothing without knowing how far along it is.
+                durationMs = if (state.position == PlaybackState.PLAYBACK_POSITION_UNKNOWN) 0 else durationMs,
+                canSkipPrevious = steps.back,
+                canSkipNext = steps.forward,
+                canSeek = state.actions and PlaybackState.ACTION_SEEK_TO != 0L,
+                controls = this,
+                jumps = steps.jump,
+                extras = extras.ifEmpty { if (steps.jumpsToo && state.customActions.isEmpty()) JUMPS else emptyList() },
             )
+            Island.show(media)
+            if (playing) announce(media)
+        }
+
+        private fun announce(media: Media) {
+            val before = heard.put(media.pkg, media.track)
+            if (arriving) return
+            val settings = SettingsStore.get(context).settings.value
+            if (announces(media, before, Island.state.value, settings)) Island.flash(media, ANNOUNCE_MS)
         }
 
         fun noticeIsGone(byUser: Boolean) {
@@ -184,7 +301,11 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         fun expireIfStale(): Boolean {
             val stale = pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt >= pausedLingerMs
-            if (stale) hide()
+            if (stale) {
+                // After this long, picking the song up again is starting it.
+                heard.remove(controller.packageName)
+                hide()
+            }
             return stale
         }
 
@@ -197,6 +318,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         fun close() {
             handler.removeCallbacks(expirePaused)
             controller.unregisterCallback(this)
+            artJob?.cancel()
+            shapesJob?.cancel()
             hide()
         }
 
@@ -208,21 +331,57 @@ class MediaSource(private val context: Context, private val listener: ComponentN
             }
         }
 
-        override fun next() = controller.transportControls.skipToNext()
-        override fun previous() = controller.transportControls.skipToPrevious()
+        private val jumps get() = mediaSteps(controller.playbackState?.actions ?: 0, durationMs).jump
+
+        override fun next() =
+            controller.transportControls.run { if (jumps) fastForward() else skipToNext() }
+
+        override fun previous() =
+            controller.transportControls.run { if (jumps) rewind() else skipToPrevious() }
+
         override fun seekTo(positionMs: Long) = controller.transportControls.seekTo(positionMs)
+
+        override fun extra(id: String) {
+            val transport = controller.transportControls
+            when (id) {
+                MediaExtra.REWIND -> transport.rewind()
+                MediaExtra.FAST_FORWARD -> transport.fastForward()
+                else -> controller.playbackState?.customActions?.firstOrNull { it.action == id }
+                    ?.let { transport.sendCustomAction(it, it.extras) }
+            }
+        }
 
         override fun open() {
             controller.sessionActivity?.launch() ?: context.openApp(controller.packageName)
         }
     }
 
+    /** Where a song's artwork can be, best first. */
+    private class Pictures(val bitmap: Bitmap?, val uris: List<Uri>)
+
     private companion object {
-        val PLAYING = setOf(
+        /** How long a song may keep the picture of the one before it. */
+        const val ART_GRACE_MS = 1_000L
+        val ART_URIS = listOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+        )
+        val JUMPS = listOf(
+            MediaExtra(MediaExtra.REWIND, "Rewind"),
+            MediaExtra(MediaExtra.FAST_FORWARD, "Fast forward"),
+        )
+        val MOVING = setOf(
             PlaybackState.STATE_PLAYING,
-            PlaybackState.STATE_BUFFERING,
             PlaybackState.STATE_FAST_FORWARDING,
             PlaybackState.STATE_REWINDING,
+        )
+        val PLAYING = MOVING + PlaybackState.STATE_BUFFERING
+        val BETWEEN = setOf(
+            PlaybackState.STATE_CONNECTING,
+            PlaybackState.STATE_SKIPPING_TO_PREVIOUS,
+            PlaybackState.STATE_SKIPPING_TO_NEXT,
+            PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
         )
         val ENDED = setOf(PlaybackState.STATE_NONE, PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)
     }

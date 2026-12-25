@@ -84,12 +84,20 @@ private class DemoPlayer : MediaControls {
     private var playing = true
     private var position = 48_000L
     private var since = SystemClock.elapsedRealtime()
+    private var liked = false
+    private var shuffled = false
+    private val songs = listOf("Clair de Lune" to 302_000L, "Arabesque No. 1" to 254_000L)
+    private var song = 0
     private val art = gradient()
 
     fun media() = Media(
-        key = "demo:MUSIC", pkg = "demo", appName = "Demo", title = "Clair de Lune", artist = "Claude Debussy",
+        key = "demo:MUSIC", pkg = "demo", appName = "Demo", title = songs[song].first, artist = "Claude Debussy",
         art = art, appIcon = null, accent = Color.rgb(255, 176, 138), playing = playing, positionMs = position, positionAt = since,
-        speed = 1f, durationMs = 302_000, canSkipPrevious = true, canSkipNext = true, canSeek = true, controls = this,
+        speed = 1f, durationMs = songs[song].second, canSkipPrevious = true, canSkipNext = true, canSeek = true, controls = this,
+        extras = listOf(
+            MediaExtra("shuffle", if (shuffled) "Turn shuffle off" else "Shuffle"),
+            MediaExtra("like", if (liked) "Unlike" else "Like"),
+        ),
     )
 
     private fun update(position: Long, playing: Boolean = this.playing) {
@@ -100,9 +108,21 @@ private class DemoPlayer : MediaControls {
     }
 
     override fun playPause() = update(media().positionNow(SystemClock.elapsedRealtime()), !playing)
-    override fun next() = update(0)
-    override fun previous() = update(0)
+    override fun next() = skip()
+    override fun previous() = skip()
     override fun seekTo(positionMs: Long) = update(positionMs)
+
+    /** There are only two, so both ways lead to the other one. */
+    private fun skip() {
+        song = 1 - song
+        update(0)
+    }
+
+    override fun extra(id: String) {
+        if (id == "like") liked = !liked else shuffled = !shuffled
+        update(media().positionNow(SystemClock.elapsedRealtime()))
+    }
+
     override fun open() = Unit
 
     private fun gradient(): Bitmap {

@@ -35,15 +35,26 @@ data class Media(
     val speed: Float,
     /** 0 when unknown, as with live streams. */
     val durationMs: Long,
+    /** Whether [MediaControls.previous] does anything. */
     val canSkipPrevious: Boolean,
     val canSkipNext: Boolean,
     val canSeek: Boolean,
     val controls: MediaControls,
+    /** Previous and next move a few seconds back and forward instead, as in a podcast without a list. */
+    val jumps: Boolean = false,
+    /** Up to [MediaExtra.MAX] more buttons. */
+    val extras: List<MediaExtra> = emptyList(),
 ) : LiveItem {
+    val previousLabel get() = if (jumps) "Rewind" else "Previous"
+    val nextLabel get() = if (jumps) "Fast forward" else "Next"
+
+
     override val priority get() = if (playing) 40 else 10
 
     fun positionNow(elapsedRealtime: Long): Long {
-        val moved = if (playing) ((elapsedRealtime - positionAt) * speed).toLong() else 0L
+        // The clock on the screen only ticks now and then, and can be behind a position that just came in.
+        val since = (elapsedRealtime - positionAt).coerceAtLeast(0)
+        val moved = if (playing) (since * speed).toLong() else 0L
         val now = (positionMs + moved).coerceAtLeast(0)
         return if (durationMs > 0) now.coerceAtMost(durationMs) else now
     }
@@ -54,6 +65,8 @@ interface MediaControls {
     fun next()
     fun previous()
     fun seekTo(positionMs: Long)
+    /** Presses the [MediaExtra] with this id. */
+    fun extra(id: String) = Unit
     fun open()
 }
 

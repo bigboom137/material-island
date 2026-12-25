@@ -101,6 +101,9 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             if (!s.hidePaused) {
                 SliderRow("Paused music stays for", s.pausedMinutes, 1..15, "min") { update { copy(pausedMinutes = it) } }
             }
+            SwitchRow("Show the title of a new song", s.announceTracks, "For a moment, beside the camera") {
+                update { copy(announceTracks = it) }
+            }
         }
         SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
         SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
