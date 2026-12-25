@@ -133,6 +133,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         private var shapesJob: Job? = null
 
         private var durationMs = 0L
+        private var playing = false
         private var shown = false
         private var pausedAt = 0L
         /** Its notification went away. What is paused then has nothing left to come back to. */
@@ -171,7 +172,11 @@ class MediaSource(private val context: Context, private val listener: ComponentN
 
         fun noticePicture(icon: Icon?) {
             noticeIcon = icon
-            if (pictures.bitmap == null) loadArt()
+            if (pictures.bitmap != null) return
+            // Nothing else has a picture either, so whatever is showing is out of date.
+            if (icon == null && pictures.uris.isEmpty()) artTrack = null
+            // Some notifications are posted again every second.
+            if (pictures.uris.isEmpty() || !track.isSameAs(artTrack)) loadArt()
         }
 
         private fun loadArt() {
@@ -235,7 +240,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         private fun publish() {
             val state = controller.playbackState
             // On its way to another song it is neither playing nor paused, so it stays what it was.
-            val playing = state?.state in PLAYING || state?.state in BETWEEN && shown && pausedAt == 0L
+            if (state?.state !in BETWEEN) playing = state?.state in PLAYING
             handler.removeCallbacks(expirePaused)
             if (!playing && state?.state !in BETWEEN) dismissed = false
             when {
@@ -324,11 +329,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         }
 
         override fun playPause() {
-            if (controller.playbackState?.state in PLAYING) {
-                controller.transportControls.pause()
-            } else {
-                controller.transportControls.play()
-            }
+            if (playing) controller.transportControls.pause() else controller.transportControls.play()
         }
 
         private val jumps get() = mediaSteps(controller.playbackState?.actions ?: 0, durationMs).jump
