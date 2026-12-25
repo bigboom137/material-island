@@ -257,7 +257,7 @@ fun PanelContent() {
                 Caption(if (choosingTimer) "Timer" else remember(settings.panelTop, tick) { context.topText(settings.panelTop) })
             },
             trail = {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Also for whoever turned it on with a gesture, and has no button that shows it.
                     if (remember(tick) { actions.isOn(PanelButton.AWAKE) }) {
                         Icon(PanelButton.AWAKE.icon(), "The screen stays on", Modifier.size(16.dp), LocalIslandColors.current.accent)

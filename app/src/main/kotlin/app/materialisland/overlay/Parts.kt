@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.materialisland.island.Chronometer
 import kotlin.math.PI
@@ -124,7 +127,7 @@ fun MorphButton(
             .semantics(mergeDescendants = true) { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(
+        CompositionLocalProvider(
             LocalContentColor provides if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
         ) { content() }
     }
@@ -172,7 +175,10 @@ fun FatSlider(
             val width = 56.dp.toPx() + (size.width - 56.dp.toPx()) * shown
             drawRoundRect(colors.accent, size = Size(width, size.height), cornerRadius = CornerRadius(20.dp.toPx()))
         }
-        Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 16.dp).size(24.dp), colors.onAccent)
+        // The slider fills from the left in every language, so its icon must not turn around either.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 16.dp).size(24.dp), colors.onAccent)
+        }
     }
 }
 
