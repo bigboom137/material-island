@@ -341,7 +341,9 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
                                 NotificationService.run(context, action)
                                 // Only the demo call has no intent to end it.
                                 if (action.intent == null) Island.remove(notice.key)
-                                if (notice.kind == NoticeKind.MESSAGE || notice.kind == NoticeKind.CALL) Island.collapse()
+                                // Mute and speaker are for during a call, and may be wanted again.
+                                val inCall = notice.kind == NoticeKind.CALL && !notice.incomingCall && action.style == NoticeAction.Style.NORMAL
+                                if (notice.kind == NoticeKind.MESSAGE || notice.kind == NoticeKind.CALL && !inCall) Island.collapse()
                             }
                         }
                     }

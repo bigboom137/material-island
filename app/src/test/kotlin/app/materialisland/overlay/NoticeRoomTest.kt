@@ -7,9 +7,9 @@ import org.junit.Test
 class NoticeRoomTest {
     @Test
     fun `text and picture stay inside the overlay at any font size`() {
-        for (height in listOf(360, 411, 480)) for (line in listOf(17f, 20f, 26f, 34f)) for (photo in listOf(true, false)) for (bar in listOf(true, false)) {
+        for (height in listOf(360, 411, 480)) for (line in listOf(17f, 20f, 26f, 37.3f)) for (photo in listOf(true, false)) for (bar in listOf(true, false)) {
             val room = noticeRoom(height, line, photo, bar)
-            val used = 154 + 2.4f * line + room.textLines * line +
+            val used = 160 + 2.9f * line + room.textLines * line +
                 (if (room.photoDp > 0) room.photoDp + 16 else 0) + if (bar) 40 else 0
             assertTrue("$height $line $photo $bar: $used", used <= height || room == NoticeRoom(3, 0))
         }
@@ -18,8 +18,14 @@ class NoticeRoomTest {
     @Test
     fun `more text without a picture, and no picture where it would be tiny`() {
         assertEquals(NoticeRoom(12, 0), noticeRoom(480, 20f, hasPhoto = false, hasBar = false))
-        assertEquals(NoticeRoom(3, 200), noticeRoom(480, 20f, hasPhoto = true, hasBar = false))
-        assertEquals(0, noticeRoom(360, 34f, hasPhoto = true, hasBar = false).photoDp)
+        assertEquals(NoticeRoom(3, 186), noticeRoom(480, 20f, hasPhoto = true, hasBar = false))
+        assertEquals(0, noticeRoom(360, 37.3f, hasPhoto = true, hasBar = false).photoDp)
+    }
+
+    @Test
+    fun `the largest font leaves room for the buttons`() {
+        // Measured with 7 lines on a phone: 250 dp around the text, which was 20 more than there was.
+        assertEquals(5, noticeRoom(480, 37.3f, hasPhoto = false, hasBar = false).textLines)
     }
 
     @Test

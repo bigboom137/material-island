@@ -48,8 +48,8 @@ data class NoticeRoom(val textLines: Int, /** 0 when a picture would be too smal
 
 /** Fits text and picture in [heightDp] of screen, given how tall a line of text is with the user's font size. */
 fun noticeRoom(heightDp: Int, lineDp: Float, hasPhoto: Boolean, hasBar: Boolean): NoticeRoom {
-    // The camera row, the buttons and the space around everything; then two lines of title.
-    val room = heightDp - 154 - lineDp * 2.4f - if (hasBar) 40 else 0
+    // The camera row, the buttons and the space around everything; then the app's name and two lines of title.
+    val room = heightDp - 160 - lineDp * 2.9f - if (hasBar) 40 else 0
     val photo = if (hasPhoto) (room - 16 - 3 * lineDp).toInt().coerceAtMost(200).takeIf { it >= 72 } ?: 0 else 0
     val left = if (photo > 0) room - 16 - photo else room
     return NoticeRoom((left / lineDp).toInt().coerceIn(3, 12), photo)
@@ -58,8 +58,12 @@ fun noticeRoom(heightDp: Int, lineDp: Float, hasPhoto: Boolean, hasBar: Boolean)
 @Composable
 fun rememberNoticeRoom(hasPhoto: Boolean, hasBar: Boolean): NoticeRoom {
     // The overlay is no taller than this, and shorter where the screen is.
-    val height = minOf(480, LocalConfiguration.current.screenHeightDp)
-    val line = with(LocalDensity.current) { 20.sp.toDp().value }
+    val screen = minOf(480, LocalConfiguration.current.screenHeightDp)
+    val g = LocalGeometry.current
+    // A camera that is big or sits low pushes everything down.
+    val height = screen - with(LocalDensity.current) { ((g.top + g.height).toDp().value - 50).toInt().coerceAtLeast(0) }
+    // Lines grow along with their letters, and Android enlarges small letters more than big ones.
+    val line = with(LocalDensity.current) { 14.sp.toDp().value * 20 / 14 }
     return remember(height, line, hasPhoto, hasBar) { noticeRoom(height, line, hasPhoto, hasBar) }
 }
 
