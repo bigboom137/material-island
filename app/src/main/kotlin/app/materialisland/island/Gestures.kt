@@ -35,6 +35,8 @@ enum class GestureAction(val label: String, val button: PanelButton? = null) {
     TOGGLES(PanelButton.TOGGLES),
     RECENTS(PanelButton.RECENTS),
     POWER(PanelButton.POWER),
+    AWAKE(PanelButton.AWAKE),
+    TIMER(PanelButton.TIMER),
     SETTINGS(PanelButton.SETTINGS);
 
     constructor(button: PanelButton) : this(button.label, button)

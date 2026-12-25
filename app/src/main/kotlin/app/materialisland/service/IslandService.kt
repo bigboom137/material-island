@@ -27,7 +27,10 @@ class IslandService : AccessibilityService() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) Island.collapse()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                Island.collapse()
+                overlay?.awake = false
+            }
             refreshDevice()
         }
     }

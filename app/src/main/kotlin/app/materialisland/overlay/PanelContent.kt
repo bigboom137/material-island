@@ -5,7 +5,16 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,36 +29,50 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RingVolume
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,36 +82,50 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialisland.island.CloudiveTask
 import app.materialisland.island.Island
 import app.materialisland.island.IslandSettings
 import app.materialisland.island.IslandState
+import app.materialisland.island.Media
 import app.materialisland.island.PanelButton
 import app.materialisland.island.PanelSlider
 import app.materialisland.island.PanelTop
 import app.materialisland.island.SettingsStore
+import app.materialisland.island.TIMER_MINUTES
 import app.materialisland.island.Torch
 import app.materialisland.island.besideSliders
 import app.materialisland.island.panelColumns
+import app.materialisland.island.panelMedia
 import app.materialisland.service.CloudiveLink
 import app.materialisland.sources.HEADPHONES_LOW
 import app.materialisland.sources.PanelActions
 import app.materialisland.sources.allowed
 import app.materialisland.sources.appIcon
 import app.materialisland.sources.appLabel
+import app.materialisland.sources.brightnessToSlider
 import app.materialisland.sources.openApp
 import app.materialisland.sources.refreshHeadphones
+import app.materialisland.sources.sliderToBrightness
 import java.util.Date
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -97,7 +134,10 @@ import kotlinx.coroutines.delay
 private const val APPS_PER_ROW = 5
 private val APP_SIZE = 52.dp
 
-/** About how tall the panel gets with these settings, for the window that has to hold it. */
+/** Narrower than this, two columns would leave too little for either. */
+private const val TWO_COLUMNS_DP = 600
+
+/** About how tall the panel gets with these settings in one column, for the window that has to hold it. */
 fun panelHeightDp(s: IslandSettings, fontScale: Float): Int {
     val text = 22 * fontScale
     fun rows(count: Int, perRow: Int) = ceil(count / perRow.toFloat())
@@ -106,18 +146,20 @@ fun panelHeightDp(s: IslandSettings, fontScale: Float): Int {
     val below = (s.panelButtons.size - beside).coerceAtLeast(0)
     val buttons = rows(below, panelColumns(below)) * (66 + if (s.panelButtonNames) text else 0f)
     val apps = rows(s.shortcuts.size, APPS_PER_ROW) * (66 + if (s.shortcutNames) text else 0f)
+    // Two lines of text, which outgrow the picture beside them when large.
+    val player = if (s.panelPlayer && s.media) maxOf(56f, 16 + 36 * fontScale) + 10 else 0f
+    val cloudive = if (s.panelAsksCloudive) 66 else 0
     // The rest is the island's own place on the screen, the camera row, the padding and the shadow.
-    return (180 + s.panelSliders.size * 66 + buttons + apps + if (s.panelAsksCloudive) 66 else 0).roundToInt()
+    return (180 + player + s.panelSliders.size * 66 + buttons + apps + cloudive).roundToInt()
 }
 
-/** Volume, brightness, buttons and the user's own apps. Which ones is up to the settings. */
+/** What is playing, volume, brightness, buttons and the user's own apps. Which ones is up to the settings. */
 @Composable
 fun PanelContent() {
     val context = LocalContext.current
     val state by Island.state.collectAsStateWithLifecycle()
     val settings by SettingsStore.get(context).settings.collectAsStateWithLifecycle()
     val actions = remember { PanelActions(context) }
-    val width = openWidth()
     LaunchedEffect(Unit) { context.refreshHeadphones() }
 
     // Volume keys, other apps and the clock change what is shown here. Nothing reports all of it.
@@ -140,6 +182,65 @@ fun PanelContent() {
         Island.collapse()
     }
 
+    val choosingTimer by PanelActions.choosingTimer.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) { onDispose { PanelActions.choosingTimer.value = false } }
+
+    val held = remember { arrayOfNulls<String>(1) }
+    val media = panelMedia(state, settings, held[0])
+    SideEffect { held[0] = media?.key }
+    val cloudive by CloudiveLink.connected.collectAsStateWithLifecycle()
+    val asksCloudive = cloudive && settings.panelAsksCloudive
+    val canDim = remember { Settings.System.canWrite(context) }
+    val sliders = settings.panelSliders.filter { it != PanelSlider.BRIGHTNESS || canDim }.sorted()
+    val buttons = remember(settings.panelButtons) { settings.panelButtons.filter { actions.missing(it) == null } }
+    val beside = if (settings.panelButtonsBeside) besideSliders(sliders, buttons) else emptyMap()
+
+    // On its side a phone is too low for all of it, but has room for half of it next to the other half.
+    val screen = LocalConfiguration.current
+    val hasTwoHalves = (media != null || sliders.isNotEmpty()) &&
+        (buttons.size > beside.size || asksCloudive || settings.shortcuts.isNotEmpty())
+    val twoColumns = hasTwoHalves && screen.screenWidthDp >= TWO_COLUMNS_DP &&
+        panelHeightDp(settings, screen.fontScale) > screen.screenHeightDp
+    val width = openWidth(if (twoColumns) 720.dp else 420.dp)
+
+    val tile = @Composable { button: PanelButton, named: Boolean, modifier: Modifier ->
+        val on = if (button == PanelButton.LIGHT) state.live.any { it is Torch } else remember(tick) { actions.isOn(button) }
+        val silent = button == PanelButton.SOUND && remember(tick) { actions.isSilent }
+        val icon = if (silent) Icons.Rounded.NotificationsOff else button.icon(on)
+        val name = if (silent) "Silent" else button.shortName(on)
+        // The name alone doesn't say whether it is on, and the colour can't be heard.
+        val spoken = if (button.isToggle) Modifier.semantics { stateDescription = if (on) "On" else "Off" } else Modifier
+        Tile(icon, name, named, on, modifier, spoken) {
+            actions.press(button, on)
+            // So that its effect shows at once.
+            tick++
+        }
+    }
+    val levels = @Composable {
+        if (media != null) Player(media)
+        sliders.forEach { slider ->
+            key(slider) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        when (slider) {
+                            PanelSlider.MEDIA -> VolumeSlider(slider, AudioManager.STREAM_MUSIC, Icons.AutoMirrored.Rounded.VolumeUp, tick)
+                            PanelSlider.RING -> VolumeSlider(slider, AudioManager.STREAM_RING, Icons.Rounded.RingVolume, tick)
+                            PanelSlider.ALARM -> VolumeSlider(slider, AudioManager.STREAM_ALARM, Icons.Rounded.Alarm, tick)
+                            PanelSlider.BRIGHTNESS -> BrightnessSlider(context, tick)
+                        }
+                    }
+                    // No name, which would push the rows apart.
+                    beside[slider]?.let { key(it) { tile(it, false, Modifier.width(72.dp)) } }
+                }
+            }
+        }
+    }
+    val rest = @Composable {
+        Buttons(buttons.drop(beside.size)) { tile(it, settings.panelButtonNames, Modifier.weight(1f)) }
+        if (asksCloudive) AskCloudive()
+        Apps(settings)
+    }
+
     Column(
         Modifier.width(width).pointerInput(Unit) {
             awaitPointerEventScope {
@@ -152,57 +253,181 @@ fun PanelContent() {
     ) {
         CameraRow(
             width,
-            lead = { Caption(remember(settings.panelTop, tick) { context.topText(settings.panelTop) }) },
+            lead = {
+                Caption(if (choosingTimer) "Timer" else remember(settings.panelTop, tick) { context.topText(settings.panelTop) })
+            },
             trail = {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Also for whoever turned it on with a gesture, and has no button that shows it.
+                    if (remember(tick) { actions.isOn(PanelButton.AWAKE) }) {
+                        Icon(PanelButton.AWAKE.icon(), "The screen stays on", Modifier.size(16.dp), LocalIslandColors.current.accent)
+                    }
                     if (settings.panelHeadphones) state.device.headphones?.let { HeadphoneLevel(it) }
                     if (settings.panelBattery) PhoneLevel(remember(tick) { context.batteryPercent() })
                 }
             },
         )
-        val scroll = rememberScrollState()
-        Column(
-            Modifier
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp - 130).coerceAtLeast(160).dp)
-                // Only where it doesn't fit, or it would take the swipe that closes the panel.
-                .verticalScroll(scroll, enabled = scroll.maxValue > 0)
-                .padding(OpenPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val canDim = remember { Settings.System.canWrite(context) }
-            val sliders = settings.panelSliders.filter { it != PanelSlider.BRIGHTNESS || canDim }.sorted()
-            val buttons = remember(settings.panelButtons) { settings.panelButtons.filter { actions.missing(it) == null } }
-            val beside = if (settings.panelButtonsBeside) besideSliders(sliders, buttons) else emptyMap()
-            val tile = @Composable { button: PanelButton, named: Boolean, modifier: Modifier ->
-                val on = if (button == PanelButton.LIGHT) state.live.any { it is Torch } else remember(tick) { actions.isOn(button) }
-                Tile(button.icon(on), button.shortName(on), named, on, modifier) {
-                    actions.press(button, on)
-                    // So that its effect shows at once.
-                    tick++
-                }
-            }
-            sliders.forEach { slider ->
-                key(slider) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) {
-                            when (slider) {
-                                PanelSlider.MEDIA -> VolumeSlider(slider, AudioManager.STREAM_MUSIC, Icons.AutoMirrored.Rounded.VolumeUp, tick)
-                                PanelSlider.RING -> VolumeSlider(slider, AudioManager.STREAM_RING, Icons.Rounded.RingVolume, tick)
-                                PanelSlider.ALARM -> VolumeSlider(slider, AudioManager.STREAM_ALARM, Icons.Rounded.Alarm, tick)
-                                PanelSlider.BRIGHTNESS -> BrightnessSlider(context, tick)
-                            }
-                        }
-                        // No name, which would push the rows apart.
-                        beside[slider]?.let { key(it) { tile(it, false, Modifier.width(72.dp)) } }
+        AnimatedContent(
+            choosingTimer,
+            // The island around it is what changes size, not this.
+            transitionSpec = {
+                fadeIn(tween(200, 60)) togetherWith fadeOut(tween(100)) using SizeTransform(clip = false) { _, _ -> snap() }
+            },
+            label = "page",
+        ) { timers ->
+            Body {
+                when {
+                    timers -> TimerLengths(if (twoColumns) TIMER_MINUTES.size else 3, actions::startTimer)
+                    twoColumns -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { levels() }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { rest() }
+                    }
+                    else -> {
+                        levels()
+                        rest()
                     }
                 }
             }
-            Buttons(buttons.drop(beside.size)) { tile(it, settings.panelButtonNames, Modifier.weight(1f)) }
-            val cloudive by CloudiveLink.connected.collectAsStateWithLifecycle()
-            if (cloudive && settings.panelAsksCloudive) AskCloudive()
-            Apps(settings)
         }
     }
+}
+
+/** What is below the camera row, which scrolls where the screen is too low for it. */
+@Composable
+private fun Body(content: @Composable () -> Unit) {
+    val g = LocalGeometry.current
+    val surface = LocalIslandColors.current.surface
+    val above = with(LocalDensity.current) { (g.top + g.height).toDp() }
+    // The camera row may hang lower than the camera, and some of what is below the panel stays in reach.
+    val room = LocalConfiguration.current.screenHeightDp.dp - above - 44.dp
+    val scroll = rememberScrollState()
+    Column(
+        Modifier
+            .heightIn(max = room.coerceAtLeast(160.dp))
+            .drawWithContent {
+                drawContent()
+                val fade = 24.dp.toPx()
+                val clear = surface.copy(alpha = 0f)
+                if (scroll.canScrollBackward) drawRect(Brush.verticalGradient(listOf(surface, clear), endY = fade))
+                if (scroll.canScrollForward) {
+                    drawRect(Brush.verticalGradient(listOf(clear, surface), startY = size.height - fade, endY = size.height))
+                }
+            }
+            // Only where it doesn't fit, or it would take the swipe that closes the panel.
+            .verticalScroll(scroll, enabled = scroll.maxValue > 0)
+            .padding(OpenPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { content() }
+}
+
+/** The media card in one row. Its text opens the whole card. */
+@Composable
+private fun Player(media: Media) {
+    val colors = LocalIslandColors.current
+    val accent = media.accentOr(colors.accent)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.raised),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .clickable(onClickLabel = "Show more", role = Role.Button) { Island.expand(media.key) }
+                .heightIn(min = 56.dp)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val art = media.art ?: media.appIcon
+            if (art != null) {
+                Picture(art, 40.dp, RoundedCornerShape(12.dp))
+            } else {
+                Icon(Icons.Rounded.MusicNote, null, Modifier.padding(8.dp).size(24.dp), accent)
+            }
+            Column {
+                Line(media.title, MaterialTheme.typography.titleSmall, colors.content)
+                if (media.artist.isNotBlank()) Line(media.artist, MaterialTheme.typography.bodySmall, colors.muted)
+            }
+        }
+        // Next is to the right in every language's media controls.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.padding(end = 4.dp)) {
+                val button = @Composable { icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit ->
+                    MorphButton(onClick, label, Modifier.width(48.dp), Color.Transparent, enabled = enabled) { Icon(icon, null) }
+                }
+                button(Icons.Rounded.SkipPrevious, "Previous", media.canSkipPrevious, media.controls::previous)
+                button(
+                    if (media.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (media.playing) "Pause" else "Play",
+                    true,
+                    media.controls::playPause,
+                )
+                button(Icons.Rounded.SkipNext, "Next", media.canSkipNext, media.controls::next)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Line(text: String, style: TextStyle, color: Color) =
+    Text(text, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+/** What the Timer button leads to. [start] takes minutes, or null to set the length in the clock app. */
+@Composable
+private fun TimerLengths(columns: Int, start: (Int?) -> Unit) {
+    val button = @Composable { text: String, label: String, modifier: Modifier, onClick: () -> Unit ->
+        MorphButton(onClick, label, modifier) { Line(text, MaterialTheme.typography.labelLarge, LocalContentColor.current) }
+    }
+    TIMER_MINUTES.chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { minutes ->
+                button("$minutes min", if (minutes == 1) "1 minute" else "$minutes minutes", Modifier.weight(1f)) { start(minutes) }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MorphButton({ PanelActions.choosingTimer.value = false }, "Back", Modifier.width(72.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+        }
+        button("Other length", "Other length, in the clock app", Modifier.weight(1f)) { start(null) }
+    }
+}
+
+/**
+ * The panel for screen readers, which can't reach the buttons themselves. What they are called stays the same
+ * while the panel is open, so each toggle says how it was left.
+ */
+fun Context.spokenPanel(settings: IslandSettings): List<Pair<String, () -> Unit>> = buildList {
+    val actions = PanelActions(this@spokenPanel)
+    fun media() = panelMedia(Island.state.value, settings.copy(hidePaused = false))
+    media()?.let {
+        add("Play or pause" to { media()?.controls?.playPause() })
+        add("Show what is playing" to { media()?.let { Island.expand(it.key) } })
+    }
+    settings.panelButtons.filter { actions.missing(it) == null }.forEach { button ->
+        add(
+            button.label to {
+                val on = if (button == PanelButton.LIGHT) Island.state.value.live.any { it is Torch } else actions.isOn(button)
+                actions.press(button, on)
+                if (button.isToggle) announce("${button.label}, ${if (on) "off" else "on"}")
+                if (button == PanelButton.SOUND) announce(button.shortName(!on))
+            },
+        )
+    }
+}
+
+private fun Context.announce(text: String) {
+    val manager = getSystemService(AccessibilityManager::class.java)
+    if (!manager.isEnabled) return
+    @Suppress("DEPRECATION") // What replaces it needs a view that shows the text.
+    val event = AccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+    event.packageName = packageName
+    event.text.add(text)
+    manager.sendAccessibilityEvent(event)
 }
 
 private fun Context.topText(top: PanelTop): String = when (top) {
@@ -284,10 +509,20 @@ fun PanelButton.icon(on: Boolean = true): ImageVector = when (this) {
     PanelButton.TOGGLES -> Icons.Rounded.ToggleOn
     PanelButton.RECENTS -> Icons.Rounded.ViewCarousel
     PanelButton.POWER -> Icons.Rounded.PowerSettingsNew
+    PanelButton.AWAKE -> Icons.Rounded.Coffee
+    PanelButton.TIMER -> Icons.Rounded.Timer
 }
 
 @Composable
-private fun Tile(icon: ImageVector, label: String, named: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(
+    icon: ImageVector,
+    label: String,
+    named: Boolean,
+    on: Boolean,
+    modifier: Modifier,
+    spoken: Modifier,
+    onClick: () -> Unit,
+) {
     val colors = LocalIslandColors.current
     Column(
         modifier,
@@ -297,7 +532,7 @@ private fun Tile(icon: ImageVector, label: String, named: Boolean, on: Boolean, 
         MorphButton(
             onClick,
             label,
-            Modifier.fillMaxWidth(),
+            spoken.fillMaxWidth(),
             container = if (on) colors.accent else colors.raised,
             contentColor = if (on) colors.onAccent else colors.content,
             restCorner = if (on) 16.dp else 28.dp,
@@ -356,24 +591,28 @@ private fun VolumeSlider(slider: PanelSlider, stream: Int, icon: ImageVector, ti
         if (now != steps(value)) value = now.toFloat() / max
     }
     FatSlider(value, icon = icon, label = slider.label, onChange = {
+        val step = steps(it)
+        // A finger moves many times within one step.
+        val moved = step != steps(value)
         value = it
-        allowed { audio.setStreamVolume(stream, steps(it), 0) }
+        if (moved) allowed { audio.setStreamVolume(stream, step, 0) }
     })
 }
 
 @Composable
 private fun BrightnessSlider(context: Context, tick: Int) {
     val resolver = context.contentResolver
-    // Eyes respond to brightness roughly by its square root, so the slider does too.
-    fun read() = kotlin.math.sqrt(Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
-    fun level(value: Float) = (value * value * 255).roundToInt().coerceIn(1, 255)
+    fun read() = brightnessToSlider(Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128))
     var value by remember { mutableFloatStateOf(read()) }
-    LaunchedEffect(tick) { read().let { if (level(it) != level(value)) value = it } }
+    LaunchedEffect(tick) { read().let { if (sliderToBrightness(it) != sliderToBrightness(value)) value = it } }
     FatSlider(value, icon = Icons.Rounded.BrightnessMedium, label = PanelSlider.BRIGHTNESS.label, onChange = {
+        val level = sliderToBrightness(it)
+        val moved = level != sliderToBrightness(value)
         value = it
-        Settings.System.putInt(
-            resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-        )
-        Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level(it))
+        val manual = Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+        if (Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, manual) != manual) {
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, manual)
+        }
+        if (moved) Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level)
     })
 }

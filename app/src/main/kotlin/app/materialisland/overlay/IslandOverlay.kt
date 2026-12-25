@@ -281,6 +281,15 @@ class IslandOverlay(private val context: Context) {
         if (touch.isAttachedToWindow) windows.updateViewLayout(touch, touchParams)
     }
 
+    /** Whether the screen stays on for the user. The window asks for that, so it ends with the service. */
+    var awake = false
+        set(value) {
+            field = value
+            val flag = LayoutParams.FLAG_KEEP_SCREEN_ON
+            canvasParams.flags = if (value) canvasParams.flags or flag else canvasParams.flags and flag.inv()
+            if (canvas.isAttachedToWindow) windows.updateViewLayout(canvas, canvasParams)
+        }
+
     /** The canvas only takes focus while a reply is being typed; otherwise it would steal it from the app below. */
     private fun setTyping(typing: Boolean) {
         this.typing = typing
@@ -420,7 +429,7 @@ class IslandOverlay(private val context: Context) {
 
     private companion object {
         const val CANVAS_HEIGHT_DP = 480
-        const val MAX_SPOKEN_ACTIONS = 6
+        const val MAX_SPOKEN_ACTIONS = 24
     }
 }
 

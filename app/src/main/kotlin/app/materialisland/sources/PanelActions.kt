@@ -6,17 +6,23 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.os.VibratorManager
 import android.os.Build
 import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import app.materialisland.island.Island
 import app.materialisland.island.PanelButton
+import app.materialisland.island.SettingsStore
+import app.materialisland.island.SystemEvent
+import app.materialisland.service.IslandService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Why a button can't work at the moment. */
@@ -24,7 +30,7 @@ enum class Missing { HARDWARE, SYSTEM_SETTINGS, DND_ACCESS }
 
 /** What the quick panel's buttons do, and whether they are on. */
 class PanelActions(private val context: Context) {
-    private val torch = TorchControl(context)
+    private val torch by lazy { TorchControl(context) }
     private val audio = context.getSystemService(AudioManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val resolver = context.contentResolver
@@ -35,12 +41,22 @@ class PanelActions(private val context: Context) {
         context.getSystemService(Vibrator::class.java).hasVibrator()
     }
 
+    /** The phone neither rings nor vibrates. */
+    val isSilent get() = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+
     fun missing(button: PanelButton): Missing? = when (button) {
-        PanelButton.LIGHT -> Missing.HARDWARE.takeUnless { torch.available }
+        PanelButton.LIGHT -> Missing.HARDWARE.takeUnless { hasTorch() }
         PanelButton.SOUND -> Missing.HARDWARE.takeUnless { canVibrate }
         PanelButton.DND -> Missing.DND_ACCESS.takeUnless { notifications.isNotificationPolicyAccessGranted }
         PanelButton.ROTATE, PanelButton.ADAPTIVE -> Missing.SYSTEM_SETTINGS.takeUnless { Settings.System.canWrite(context) }
+        PanelButton.TIMER -> Missing.HARDWARE.takeIf { Intent(AlarmClock.ACTION_SET_TIMER).resolveActivity(context.packageManager) == null }
         else -> null
+    }
+
+    /** Looking for it takes a call for each camera, too much for every time the panel opens. */
+    private fun hasTorch(): Boolean {
+        if (!torchFound) torchFound = torch.available
+        return torchFound
     }
 
     /** Always false for buttons that only do something once. The flashlight is followed elsewhere. */
@@ -50,6 +66,7 @@ class PanelActions(private val context: Context) {
         PanelButton.ROTATE -> system(Settings.System.ACCELEROMETER_ROTATION) == 1
         PanelButton.ADAPTIVE ->
             system(Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+        PanelButton.AWAKE -> IslandService.overlay?.awake == true
         else -> false
     }
 
@@ -80,7 +97,36 @@ class PanelActions(private val context: Context) {
             PanelButton.TOGGLES -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             PanelButton.RECENTS -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
             PanelButton.POWER -> global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
+            PanelButton.AWAKE -> setAwake(!on)
+            PanelButton.TIMER -> when {
+                Island.state.value.device.locked -> Unit
+                // A screen reader can't get at what is in the panel. The clock app has all lengths too.
+                context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled -> startTimer(null)
+                else -> {
+                    choosingTimer.value = true
+                    Island.openPanel()
+                }
+            }
         }
+    }
+
+    /** Has the clock app start a timer, or ask for its length when [minutes] is null. */
+    fun startTimer(minutes: Int?) = open(
+        Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            if (minutes != null) putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        },
+    )
+
+    private fun setAwake(on: Boolean) {
+        IslandService.overlay?.awake = on
+        // For whoever has it on a gesture. The open panel shows it by itself, and lets nothing pop up.
+        val event = if (on) {
+            SystemEvent(SystemEvent.Kind.AWAKE_ON, "Screen stays on")
+        } else {
+            SystemEvent(SystemEvent.Kind.AWAKE_OFF, "Screen turns off as usual")
+        }
+        val settings = SettingsStore.get(context).settings.value
+        if (settings.allows(event)) Island.flash(event, settings.statusSeconds * 1000L)
     }
 
     private fun system(name: String) = Settings.System.getInt(resolver, name, 0)
@@ -103,12 +149,14 @@ class PanelActions(private val context: Context) {
         }
     }
 
-    private fun open(action: String) {
+    private fun open(action: String) = open(Intent(action))
+
+    private fun open(intent: Intent) {
         Island.collapse()
         try {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
-            Log.w("Island", "Nothing opens $action", e)
+            Log.w("Island", "Nothing opens ${intent.action}", e)
         }
     }
 
@@ -121,8 +169,12 @@ class PanelActions(private val context: Context) {
         }
     }
 
-    private companion object {
-        val main = CoroutineScope(Dispatchers.Main)
+    companion object {
+        private val main = CoroutineScope(Dispatchers.Main)
+        private var torchFound = false
+
+        /** The panel offers lengths for a timer, and not what it usually has. */
+        val choosingTimer = MutableStateFlow(false)
     }
 }
 

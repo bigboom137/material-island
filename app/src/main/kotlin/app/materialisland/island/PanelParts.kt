@@ -17,6 +17,11 @@ enum class PanelButton(val label: String, val short: String) {
     TOGGLES("Android's quick settings", "Toggles"),
     RECENTS("Recent apps", "Recents"),
     POWER("Power menu", "Power"),
+    AWAKE("Keep the screen on", "Awake"),
+    TIMER("Timer", "Timer");
+
+    /** Stays on until pressed again. The rest do something once, or say which of two things they are. */
+    val isToggle get() = this == LIGHT || this == DND || this == ROTATE || this == ADAPTIVE || this == AWAKE
 }
 
 enum class PanelSlider(val label: String) {
@@ -25,6 +30,21 @@ enum class PanelSlider(val label: String) {
 
 /** What the panel says beside the camera. */
 enum class PanelTop(val label: String) { TITLE("Title"), TIME("Time"), DATE("Date") }
+
+/** The timers on offer, in minutes. */
+val TIMER_MINUTES = listOf(1, 3, 5, 10, 15, 30)
+
+/**
+ * What the panel's player is for: what is playing, or else what was paused last. [held] is the key of what
+ * it is already on, which it stays with for as long as that makes sense: otherwise two that play would take
+ * turns, and with [IslandSettings.hidePaused] nothing could be played again after pausing it here.
+ */
+fun panelMedia(state: IslandState, settings: IslandSettings, held: String? = null): Media? {
+    if (!settings.panelPlayer) return null
+    val all = visibleLive(state, settings.copy(hidePaused = false)).filterIsInstance<Media>()
+        .sortedByDescending { it.key == held }
+    return all.firstOrNull { it.playing } ?: all.firstOrNull { !settings.hidePaused || it.key == held }
+}
 
 /** How many buttons go in each row: as few rows of up to four as possible, filled evenly. */
 fun panelColumns(buttons: Int): Int {

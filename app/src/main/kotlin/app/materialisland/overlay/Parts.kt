@@ -130,7 +130,10 @@ fun MorphButton(
     }
 }
 
-/** A thick slider with its icon inside, in the style of the system volume panel. */
+/**
+ * A thick slider with its icon inside, in the style of the system volume panel. While it is dragged it is where
+ * the finger is, even if [value] only knows a few steps or can't follow.
+ */
 @Composable
 fun FatSlider(
     value: Float,
@@ -141,7 +144,8 @@ fun FatSlider(
 ) {
     val colors = LocalIslandColors.current
     val change by rememberUpdatedState(onChange)
-    val shown by animateFloatAsState(value.coerceIn(0f, 1f), bouncy(false), label = "slider")
+    var held by remember { mutableStateOf<Float?>(null) }
+    val shown by animateFloatAsState((held ?: value).coerceIn(0f, 1f), bouncy(false), label = "slider")
     Box(
         modifier
             .fillMaxWidth()
@@ -150,14 +154,16 @@ fun FatSlider(
             .background(colors.raised)
             .semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
                 setProgress { change(it.coerceIn(0f, 1f)); true }
             }
             .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { pointer, _ ->
+                detectHorizontalDragGestures(onDragEnd = { held = null }, onDragCancel = { held = null }) { pointer, _ ->
                     pointer.consume()
-                    change((pointer.position.x / size.width).coerceIn(0f, 1f))
+                    val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                    held = at
+                    change(at)
                 }
             },
     ) {
