@@ -157,7 +157,12 @@ class CloudiveLink : Service() {
         fun caught() = send(CAUGHT)
 
         fun stop() = send(STOP)
-        fun carryOn() = send(CARRY_ON)
+
+        /** Closes the island too. Left open, it would take a tap beside it to close, and Cloudive pauses at that. */
+        fun carryOn() {
+            Island.collapse()
+            send(CARRY_ON)
+        }
 
         /** Opens Cloudive's panel, to type a message in. */
         fun ask() = send(ASK)
