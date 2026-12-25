@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,12 +59,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
 import androidx.core.view.WindowCompat
@@ -253,17 +256,16 @@ private fun Ring(spot: CameraSpot, screenWidth: Int, origin: Offset) {
 }
 
 @Composable
-private fun Nudges(move: (Float, Float) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Nudges(move: (Float, Float) -> Unit) =
     // Physical directions, whichever way the language runs.
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
-    ) {
-        HoldButton(Icons.Rounded.KeyboardArrowUp, "Move left", Modifier.weight(1f), turn = -90f) { move(-1f, 0f) }
-        HoldButton(Icons.Rounded.KeyboardArrowUp, "Move up", Modifier.weight(1f)) { move(0f, -1f) }
-        HoldButton(Icons.Rounded.KeyboardArrowDown, "Move down", Modifier.weight(1f)) { move(0f, 1f) }
-        HoldButton(Icons.Rounded.KeyboardArrowUp, "Move right", Modifier.weight(1f), turn = 90f) { move(1f, 0f) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoldButton(Icons.Rounded.KeyboardArrowUp, "Move left", Modifier.weight(1f), turn = -90f) { move(-1f, 0f) }
+            HoldButton(Icons.Rounded.KeyboardArrowUp, "Move up", Modifier.weight(1f)) { move(0f, -1f) }
+            HoldButton(Icons.Rounded.KeyboardArrowDown, "Move down", Modifier.weight(1f)) { move(0f, 1f) }
+            HoldButton(Icons.Rounded.KeyboardArrowUp, "Move right", Modifier.weight(1f), turn = 90f) { move(1f, 0f) }
+        }
     }
-}
 
 @Composable
 private fun Adjuster(

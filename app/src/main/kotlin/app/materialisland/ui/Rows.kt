@@ -148,7 +148,7 @@ fun LinkRow(title: String, detail: String, icon: ImageVector? = null, onClick: (
 @Composable
 fun SliderRow(title: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) = RowSurface {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
-        Row {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(
                 "$value $unit",
@@ -189,7 +189,7 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
                         options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 ) {
                     // Large text would be cut off in a narrow button.
                     val largest = LocalTextStyle.current.fontSize
