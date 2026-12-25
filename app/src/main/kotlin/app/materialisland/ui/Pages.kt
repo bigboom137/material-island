@@ -123,11 +123,19 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             SwitchRow("Show the text right away", s.messagePreview, "Otherwise only the icon, until you tap it") {
                 update { copy(messagePreview = it) }
             }
+            SwitchRow("Swiping clears them for good", s.swipeClearsMessages, "From the notification shade too, not only the island") {
+                update { copy(swipeClearsMessages = it) }
+            }
             SliderRow("Messages stay for", s.popupSeconds, 2..15, "s") { update { copy(popupSeconds = it) } }
         }
     }
     Section("Phone") {
         SwitchRow("Charging and battery", s.battery, icon = Icons.Rounded.BatteryChargingFull) { update { copy(battery = it) } }
+        if (s.battery) {
+            ChoiceRow("Say when it has charged to", listOf(0, 80, 90, 100), s.chargedAt, { if (it == 0) "Never" else "$it%" }) {
+                update { copy(chargedAt = it) }
+            }
+        }
         SwitchRow("Sound", s.sound, "Silent mode, Do Not Disturb, headphones", Icons.AutoMirrored.Rounded.VolumeUp) {
             update { copy(sound = it) }
         }

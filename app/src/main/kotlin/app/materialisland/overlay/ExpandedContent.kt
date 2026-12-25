@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -130,7 +131,7 @@ fun Presentation.glowColor(): Color {
 fun PeekContent(notice: Notice) {
     val width = openWidth()
     Column(Modifier.width(width)) {
-        CameraRow(width, lead = { AppName(notice) }, trail = { Caption("now") })
+        CameraRow(width, lead = { AppName(notice) }, trail = { Age(notice.sentAt) })
         Row(
             Modifier.padding(OpenPadding),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -267,6 +268,11 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
     val colors = LocalIslandColors.current
     val width = openWidth()
     var replying by remember { mutableStateOf<NoticeAction?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    // The keyboard needs the room while a reply is being written.
+    val photo = rememberPhoto(notice.photo).takeIf { replying == null }
+    val room = rememberNoticeRoom(hasPhoto = photo != null, hasBar = notice.progress != null || notice.indeterminate)
+    val text = notice.longText ?: notice.text
     DisposableEffect(replying != null) {
         onTyping(replying != null)
         onDispose { onTyping(false) }
@@ -280,10 +286,15 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                // Beside a long text the picture would float in the middle of nowhere.
+                verticalAlignment = if (text.length > 140 || text.count { it == '\n' } > 2) Alignment.Top else Alignment.CenterVertically,
             ) {
                 NoticePicture(notice, 56.dp)
-                TitleAndText(notice.title, notice.text, textLines = 5, modifier = Modifier.weight(1f), titleLines = 2)
+                TitleAndText(
+                    notice.title, text,
+                    textLines = if (replying != null) minOf(room.textLines, 4) else room.textLines,
+                    modifier = Modifier.weight(1f), titleLines = 2,
+                )
                 if (notice.chronometer != null) {
                     Text(
                         chronometerText(notice.chronometer),
@@ -292,7 +303,10 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
                     )
                 }
             }
-            if (notice.progress != null) {
+            if (photo != null && room.photoDp > 0) PhotoView(photo, notice.photo?.description, room.photoDp.dp)
+            if (notice.progress != null && notice.track != null) {
+                TrackBar(notice.track, notice.progress, notice.accentOr(colors.accent))
+            } else if (notice.progress != null) {
                 LinearWavyProgressIndicator(
                     progress = { notice.progress },
                     modifier = Modifier.fillMaxWidth(),
@@ -306,15 +320,17 @@ private fun ExpandedNotice(notice: Notice, onTyping: (Boolean) -> Unit) {
                     trackColor = colors.raised,
                 )
             }
-            val reply = replying
+            // An update may have brought a newer version of the action, and withdrawn this one.
+            val reply = replying?.let { old -> notice.actions.firstOrNull { it.reply?.resultKey == old.reply?.resultKey } ?: old }
             if (reply != null) {
                 ReplyField(
                     hint = reply.reply?.label?.toString() ?: "Reply",
                     onSend = { text ->
-                        NotificationService.run(context, reply, text)
-                        Island.collapse()
+                        failed = !NotificationService.run(context, reply, text)
+                        if (!failed) Island.collapse()
                     },
                 )
+                if (failed) Text("Not sent. Open the app to reply.", color = Red, style = MaterialTheme.typography.bodyMedium)
             } else if (notice.actions.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     notice.actions.forEach { action ->
@@ -342,7 +358,7 @@ private fun NoticeCorner(notice: Notice) {
         // Navigation apps tend to repeat it in the title.
         notice.shortText != null && notice.shortText !in notice.title && notice.shortText !in notice.text -> Label(notice.shortText, notice.accentOr(LocalIslandColors.current.accent))
         notice.progress != null -> Caption("${(notice.progress * 100).toInt()}%")
-        notice.kind == NoticeKind.MESSAGE -> Caption("now")
+        notice.kind == NoticeKind.MESSAGE -> Age(notice.sentAt)
     }
 }
 
@@ -393,7 +409,7 @@ private fun ReplyField(hint: String, onSend: (String) -> Unit) {
                 .clip(RoundedCornerShape(24.dp))
                 .background(colors.raised)
                 .padding(horizontal = 18.dp, vertical = 13.dp),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.content),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.content, textDirection = TextDirection.Content),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
             onKeyboardAction = { send() },
@@ -567,7 +583,11 @@ private fun TitleAndText(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             title,
-            style = (if (large) type.titleLarge else type.titleMedium).copy(fontWeight = FontWeight.SemiBold),
+            style = (if (large) type.titleLarge else type.titleMedium).copy(
+                fontWeight = FontWeight.SemiBold,
+                // By its own language and not the phone's.
+                textDirection = TextDirection.Content,
+            ),
             color = colors.content,
             maxLines = titleLines,
             overflow = TextOverflow.Ellipsis,
@@ -575,7 +595,7 @@ private fun TitleAndText(
         if (text.isNotBlank()) {
             Text(
                 text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 color = colors.muted,
                 maxLines = textLines,
                 overflow = TextOverflow.Ellipsis,

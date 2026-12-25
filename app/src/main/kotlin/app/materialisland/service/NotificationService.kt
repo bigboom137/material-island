@@ -18,6 +18,13 @@ import app.materialisland.island.SettingsStore
 import app.materialisland.sources.MediaSource
 import app.materialisland.sources.NoticeParser
 import app.materialisland.sources.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Feeds notifications and media sessions to the island. */
 class NotificationService : NotificationListenerService() {
@@ -26,14 +33,18 @@ class NotificationService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = this
+        // Whatever happened in between, we did not hear of it.
+        forget()
         media?.stop()
         media = MediaSource(this, ComponentName(this, NotificationService::class.java)).also { it.start() }
         // Pick up calls, timers and downloads that started before we did.
         activeNotifications.orEmpty().forEach { sbn ->
-            seen.add(sbn.key)
             media?.noticePosted(sbn)
-            val notice = parser.parse(sbn, currentRanking?.of(sbn.key)) ?: return@forEach
-            if (notice.kind != NoticeKind.MESSAGE) Island.show(notice, mayOpen = settings.allows(notice))
+            val ranking = currentRanking?.of(sbn.key)
+            inTurn(sbn.key) {
+                val notice = parser.parse(sbn, ranking)
+                if (notice != null && notice.kind != NoticeKind.MESSAGE) Island.show(notice, mayOpen = settings.allows(notice))
+            }
         }
     }
 
@@ -48,30 +59,48 @@ class NotificationService : NotificationListenerService() {
         if (connected === this) connected = null
         media?.stop()
         media = null
+        forget()
+    }
+
+    private fun forget() {
+        turns.values.forEach { it.job.cancel() }
+        turns.clear()
         Island.removeWhere { it is Notice }
-        Island.clearFlash()
+        Island.state.value.flash?.let { if (it is Notice) Island.clearFlash(it.key) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankings: RankingMap) {
         media?.noticePosted(sbn)
         val ranking = rankings.of(sbn.key)
-        val notice = parser.parse(sbn, ranking)
-        val isUpdate = !seen.add(sbn.key)
-        if (notice == null || notice.kind == NoticeKind.MESSAGE) {
-            // The same notification can stop being live, e.g. when a download finishes.
-            Island.remove(sbn.key)
-        }
+        val isUpdate = sbn.key in turns
+        inTurn(sbn.key) { show(sbn, parser.parse(sbn, ranking), ranking, isUpdate) }
+    }
+
+    private fun show(sbn: StatusBarNotification, notice: Notice?, ranking: Ranking?, isUpdate: Boolean) {
+        // The same notification can stop being live, e.g. when a download finishes, and the other way around.
+        if (notice == null || notice.kind == NoticeKind.MESSAGE) Island.remove(sbn.key)
         when {
-            notice == null -> Unit
-            notice.kind != NoticeKind.MESSAGE -> Island.show(notice, mayOpen = settings.allows(notice))
-            settings.allows(notice) && shouldPopUp(sbn, ranking, isUpdate) ->
+            notice == null -> Island.clearFlash(sbn.key)
+            notice.kind != NoticeKind.MESSAGE -> {
+                Island.clearFlash(sbn.key)
+                Island.show(notice, mayOpen = settings.allows(notice))
+            }
+            settings.allows(notice) && shouldPopUp(sbn, notice, ranking, isUpdate) ->
                 Island.flash(notice, settings.popupSeconds * 1000L)
+            // Not worth popping up for, but what is on the island should still be true.
+            else -> Island.updateFlash(notice)
         }
+    }
+
+    /** Runs [work] once what came before for the same notification is done, and not at all if that goes away first. */
+    private fun inTurn(key: String, work: suspend () -> Unit) {
+        val turn = turns.getOrPut(key) { Turn(SupervisorJob()) }
+        scope.launch(turn.job) { turn.one.withLock { work() } }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankings: RankingMap, reason: Int) {
         media?.noticeRemoved(sbn.key, byUser = reason in BY_USER)
-        seen.remove(sbn.key)
+        turns.remove(sbn.key)?.job?.cancel()
         Island.remove(sbn.key)
         Island.clearFlash(sbn.key)
     }
@@ -80,7 +109,7 @@ class NotificationService : NotificationListenerService() {
 
     private fun RankingMap.of(key: String): Ranking? = Ranking().takeIf { getRanking(key, it) }
 
-    private fun shouldPopUp(sbn: StatusBarNotification, ranking: Ranking?, isUpdate: Boolean): Boolean {
+    private fun shouldPopUp(sbn: StatusBarNotification, notice: Notice, ranking: Ranking?, isUpdate: Boolean): Boolean {
         if (ranking == null || sbn.notification.isSilent()) return false
         if (ranking.isSuspended || !ranking.matchesInterruptionFilter()) return false
         val needed = if (settings.urgentOnly) {
@@ -90,29 +119,33 @@ class NotificationService : NotificationListenerService() {
         }
         if (ranking.importance < needed) return false
 
-        // Updates to a notification that asked to alert once are silent, unless we are showing it.
+        if (isUpdate && parser.isOwnMessage(sbn.notification)) return false
+        // Updates to a notification that asked to alert once are silent, unless they add to a chat we are showing.
         val alertsOnce = sbn.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
-        val showing = Island.state.value.flash?.key == sbn.key
-        if (alertsOnce && isUpdate && !showing) return false
+        if (isUpdate && alertsOnce && !addsToShownChat(sbn, notice)) return false
 
         val device = Island.state.value.device
         return !(settings.hideForOpenApp && !device.locked && device.foregroundPkg == sbn.packageName)
+    }
+
+    private fun addsToShownChat(sbn: StatusBarNotification, notice: Notice): Boolean {
+        val shown = Island.state.value.flash as? Notice ?: return false
+        return shown.key == notice.key && shown.text != notice.text &&
+            sbn.notification.extras.containsKey(Notification.EXTRA_MESSAGES)
     }
 
     /** Posted by the app with setSilent(true), whatever its channel says. */
     private fun Notification.isSilent() = flags and FLAG_SILENT != 0 ||
         (group == NotificationCompat.GROUP_KEY_SILENT && groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY)
 
-    /** Keys currently posted, bounded so it cannot grow for the life of the process. */
-    private val seen = object {
-        private val keys = LinkedHashSet<String>()
-        fun add(key: String): Boolean {
-            val isNew = keys.add(key)
-            if (keys.size > 200) keys.remove(keys.first())
-            return isNew
-        }
+    private val scope = CoroutineScope(Dispatchers.Main.immediate)
 
-        fun remove(key: String) = keys.remove(key)
+    /** One for each notification that is posted. */
+    private val turns = mutableMapOf<String, Turn>()
+
+    private class Turn(val job: Job) {
+        /** Lets waiting ones through in the order they came. */
+        val one = Mutex()
     }
 
     companion object {
@@ -133,19 +166,17 @@ class NotificationService : NotificationListenerService() {
             connected?.cancelNotification(key)
         }
 
-        fun run(context: Context, action: NoticeAction, replyText: String? = null) {
-            val intent = action.intent ?: return
+        /** False when the app has withdrawn the action, so nothing happened. */
+        fun run(context: Context, action: NoticeAction, replyText: String? = null): Boolean {
+            val intent = action.intent ?: return true
             val input = action.reply
-            if (input == null || replyText == null) {
-                intent.launch()
-                return
-            }
+            if (input == null || replyText == null) return intent.launch()
             val fillIn = Intent()
             RemoteInput.addResultsToIntent(
                 arrayOf(input), fillIn, Bundle().apply { putCharSequence(input.resultKey, replyText) },
             )
             RemoteInput.setResultsSource(fillIn, RemoteInput.SOURCE_FREE_FORM_INPUT)
-            intent.launch(context, fillIn)
+            return intent.launch(context, fillIn)
         }
     }
 }

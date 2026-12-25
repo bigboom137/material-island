@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
@@ -223,7 +224,7 @@ fun Notice.accentOr(fallback: Color): Color {
 }
 
 fun SystemEvent.look(): Pair<ImageVector, Color> = when (kind) {
-    SystemEvent.Kind.CHARGING -> Icons.Rounded.Bolt to Green
+    SystemEvent.Kind.CHARGING -> (if (reached) Icons.Rounded.BatteryFull else Icons.Rounded.Bolt) to Green
     SystemEvent.Kind.UNPLUGGED -> Icons.Rounded.BatteryStd to Color.White
     SystemEvent.Kind.BATTERY_LOW -> Icons.Rounded.BatteryAlert to Red
     SystemEvent.Kind.RING -> Icons.Rounded.NotificationsActive to Color.White

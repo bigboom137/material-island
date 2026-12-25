@@ -3,20 +3,28 @@ package app.materialisland.sources
 import android.app.Notification
 import android.app.Person
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
+import android.os.Process
+import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import app.materialisland.island.Chronometer
 import app.materialisland.island.LockScreen
 import app.materialisland.island.Notice
 import app.materialisland.island.NoticeAction
 import app.materialisland.island.NoticeKind
+import app.materialisland.island.ProgressTrack
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The parts of a notification that decide how the island treats it. */
 data class NoticeFacts(
@@ -27,6 +35,8 @@ data class NoticeFacts(
     val hasMediaSession: Boolean = false,
     val hasProgress: Boolean = false,
     val hasChronometer: Boolean = false,
+    /** Wants the whole screen, as only something ringing does. */
+    val fullScreen: Boolean = false,
     val promoted: Boolean = false,
     /** A timer or stopwatch in a layout of its own, which clocks do not always mark as ongoing. */
     val customCount: Boolean = false,
@@ -36,7 +46,7 @@ data class NoticeFacts(
 fun classify(facts: NoticeFacts): NoticeKind? = when {
     facts.hasMediaSession || facts.groupSummary -> null
     facts.template?.endsWith("\$CallStyle") == true -> NoticeKind.CALL
-    facts.category == Notification.CATEGORY_CALL && facts.ongoing -> NoticeKind.CALL
+    facts.category == Notification.CATEGORY_CALL && (facts.ongoing || facts.fullScreen) -> NoticeKind.CALL
     facts.category == Notification.CATEGORY_NAVIGATION && facts.ongoing -> NoticeKind.NAVIGATION
     facts.hasProgress && facts.ongoing -> NoticeKind.PROGRESS
     facts.customCount || facts.hasChronometer && facts.ongoing -> NoticeKind.TIMER
@@ -46,20 +56,37 @@ fun classify(facts: NoticeFacts): NoticeKind? = when {
     else -> NoticeKind.MESSAGE
 }
 
+/** Names the sender where that is not the title already. Some apps give a chat with one person a title, too. */
+fun messageLine(sender: String, group: String?, body: String) = when {
+    group == null || sender.isBlank() || sender == group -> body
+    body.isBlank() -> sender
+    else -> "$sender: $body"
+}
+
+/** The time the app shows, if it does, unless that is still to come, as with an appointment. */
+fun sentAt(shownTime: Long, showsTime: Boolean, postedAt: Long) =
+    if (showsTime && shownTime in 1..postedAt) shownTime else postedAt
+
 class NoticeParser(private val context: Context) {
     private val iconPx = (32 * context.resources.displayMetrics.density).toInt()
     private val largeIconPx = (56 * context.resources.displayMetrics.density).toInt()
+    private val trackerPx = (24 * context.resources.displayMetrics.density).toInt()
     private val customCounts = CustomCounts(context)
-    private val apps = mutableMapOf<String, Pair<String, Bitmap?>>()
+    /** By package and user, because the same app can be in the work profile too. */
+    private val apps = ConcurrentHashMap<Pair<String, UserHandle>, App>()
 
-    fun parse(sbn: StatusBarNotification, ranking: Ranking?): Notice? {
+    private class App(val name: String, val icon: Bitmap?)
+
+    /** Suspends to load pictures on another thread. Everything else happens on the caller's. */
+    suspend fun parse(sbn: StatusBarNotification, ranking: Ranking?): Notice? {
         val n = sbn.notification
         val x = n.extras
         val progressMax = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val indeterminate = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val showsWhen = n.`when` > 0
         val hasChronometer = showsWhen && x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
-        val content = content(x)
+        val last = lastMessage(x)
+        val content = content(x, last)
         // Looking inside a layout takes a while, so only where there is nothing else to go by.
         val custom = if (content.title.isBlank() && content.text.isBlank() && !hasChronometer) customCounts.find(sbn) else null
         val kind = classify(
@@ -71,27 +98,38 @@ class NoticeParser(private val context: Context) {
                 hasMediaSession = x.containsKey(Notification.EXTRA_MEDIA_SESSION),
                 hasProgress = progressMax > 0 || indeterminate,
                 hasChronometer = hasChronometer,
+                fullScreen = n.fullScreenIntent != null,
                 promoted = Build.VERSION.SDK_INT >= 36 &&
                     n.flags and Notification.FLAG_PROMOTED_ONGOING != 0,
                 customCount = custom != null,
             ),
         ) ?: return null
 
-        val (appName, appIcon) = apps.getOrPut(sbn.packageName) {
-            context.appLabel(sbn.packageName) to context.appIcon(sbn.packageName, iconPx)
+        val photo = photoIn(x, last)
+        if (kind == NoticeKind.MESSAGE && content.title.isBlank() && content.text.isBlank() && photo == null) return null
+        val incoming = kind == NoticeKind.CALL && isIncoming(n, hasChronometer)
+        val pictures = withContext(Dispatchers.IO) {
+            val app = apps.getOrPut(sbn.packageName to sbn.user) { app(sbn) }
+            Pictures(
+                app,
+                appIcon = app.icon ?: n.smallIcon?.toBitmapOrNull(context, iconPx),
+                largeIcon = content.icon?.toCoverOrNull(context, largeIconPx) ?: n.getLargeIcon()?.toCoverOrNull(context, largeIconPx),
+                track = progressTrack(context, n) { it.toCoverOrNull(context, trackerPx) },
+            )
         }
-        if (kind == NoticeKind.MESSAGE && content.title.isBlank() && content.text.isBlank()) return null
-        val incoming = kind == NoticeKind.CALL && isIncoming(n)
 
         return Notice(
             key = sbn.key,
             pkg = sbn.packageName,
             kind = kind,
-            appName = appName,
-            appIcon = appIcon ?: n.smallIcon?.toBitmapOrNull(context, iconPx),
-            title = content.title.ifBlank { custom?.let { it.text ?: ranking?.channel?.name?.toString() } ?: appName },
+            appName = pictures.app.name,
+            appIcon = pictures.appIcon,
+            title = content.title.ifBlank { custom?.let { it.text ?: ranking?.channel?.name?.toString() } ?: pictures.app.name },
             text = content.text,
-            largeIcon = (content.icon ?: n.getLargeIcon())?.toBitmapOrNull(context, largeIconPx),
+            longText = content.longText,
+            sentAt = sentAt(n.`when`, x.getBoolean(Notification.EXTRA_SHOW_WHEN, false), sbn.postTime),
+            photo = photo,
+            largeIcon = pictures.largeIcon,
             color = n.color.takeIf { it != Notification.COLOR_DEFAULT },
             incomingCall = incoming,
             progress = if (progressMax > 0 && !indeterminate) {
@@ -100,6 +138,7 @@ class NoticeParser(private val context: Context) {
                 null
             },
             indeterminate = indeterminate,
+            track = pictures.track,
             chronometer = if (hasChronometer && !incoming) {
                 Chronometer(
                     baseMs = n.`when`,
@@ -113,9 +152,24 @@ class NoticeParser(private val context: Context) {
             actions = actions(n, incoming),
             open = n.contentIntent,
             autoCancel = n.flags and Notification.FLAG_AUTO_CANCEL != 0,
+            clearable = sbn.isClearable,
             // Calls already take over the lock screen, so hiding the caller here protects nothing.
             onLockScreen = if (kind == NoticeKind.CALL) LockScreen.SHOW else onLockScreen(n, ranking),
         )
+    }
+
+    private class Pictures(val app: App, val appIcon: Bitmap?, val largeIcon: Bitmap?, val track: ProgressTrack?)
+
+    private fun app(sbn: StatusBarNotification): App {
+        val pm = context.packageManager
+        val isOurs = sbn.user == Process.myUserHandle()
+        val own = if (isOurs) runCatching { pm.getApplicationInfo(sbn.packageName, 0) }.getOrNull() else null
+        // Android puts this in every notification. It also covers apps we cannot see, such as those of a work profile.
+        val info = own ?: BundleCompat.getParcelable(sbn.notification.extras, APP_INFO, ApplicationInfo::class.java)
+            ?.takeIf { it.packageName == sbn.packageName }
+            ?: return App(context.appLabel(sbn.packageName), context.appIcon(sbn.packageName, iconPx))
+        val icon = runCatching { pm.getUserBadgedIcon(pm.getApplicationIcon(info), sbn.user).toBitmap(iconPx, iconPx) }.getOrNull()
+        return App(pm.getApplicationLabel(info).toString(), icon)
     }
 
     private fun onLockScreen(n: Notification, ranking: Ranking?): LockScreen {
@@ -135,37 +189,54 @@ class NoticeParser(private val context: Context) {
     private fun lockScreenAllows(name: String, default: Int) =
         runCatching { Settings.Secure.getInt(context.contentResolver, name, default) }.getOrDefault(default) == 1
 
-    private class Content(val title: String, val text: String, val icon: Icon?)
+    private class Content(val title: String, val text: String, val icon: Icon?, val longText: String? = null)
 
-    private fun content(x: Bundle): Content {
+    private fun lastMessage(x: Bundle) = BundleCompat.getParcelableArray(x, Notification.EXTRA_MESSAGES, Parcelable::class.java)
+        ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
+        ?.lastOrNull()
+
+    /** The app has added what the user wrote themselves to the conversation, such as a reply from the island. */
+    fun isOwnMessage(n: Notification): Boolean {
+        val last = lastMessage(n.extras) ?: return false
+        val sender = last.senderPerson ?: return true
+        val user = BundleCompat.getParcelable(n.extras, Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
+        return sender.key != null && sender.key == user?.key
+    }
+
+    private fun content(x: Bundle, last: Notification.MessagingStyle.Message?): Content {
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = x.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
         // Conversations carry the sender and their picture in the last message.
-        val last = BundleCompat.getParcelableArray(x, Notification.EXTRA_MESSAGES, Parcelable::class.java)
-            ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
-            ?.lastOrNull()
         if (last != null) {
             val sender = last.senderPerson?.name?.toString().orEmpty()
-            val group = x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
-            val body = last.text?.toString().orEmpty()
+            val group = x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.ifBlank { null }
+            val isPicture = last.dataUri != null && last.dataMimeType?.startsWith("image/") == true
+            val body = last.text?.toString().orEmpty().ifBlank { if (isPicture) "Photo" else text }
             return Content(
                 title = group ?: sender.ifBlank { title },
-                text = if (group != null && sender.isNotBlank()) "$sender: $body" else body,
+                text = messageLine(sender, group, body),
                 icon = last.senderPerson?.icon,
             )
         }
 
         val caller = BundleCompat.getParcelable(x, Notification.EXTRA_CALL_PERSON, Person::class.java)
-        val body = text.ifBlank { x.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty() }
-        return Content(title.ifBlank { caller?.name?.toString().orEmpty() }, body, caller?.icon)
+        val long = x.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.ifBlank { null }
+            ?: x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.filterNot { it.isNullOrBlank() }?.joinToString("\n")?.ifBlank { null }
+        return Content(
+            title.ifBlank { caller?.name?.toString().orEmpty() },
+            text.ifBlank { long.orEmpty() },
+            caller?.icon,
+            longText = long?.takeIf { it != text },
+        )
     }
 
-    private fun isIncoming(n: Notification): Boolean {
+    private fun isIncoming(n: Notification, counting: Boolean): Boolean {
         val type = n.extras.getInt(Notification.EXTRA_CALL_TYPE, -1)
         if (type != -1) return type == CALL_TYPE_INCOMING || type == CALL_TYPE_SCREENING
-        // Dialers without CallStyle: a ringing call is the one that can take over the screen.
-        return n.fullScreenIntent != null
+        // Dialers without CallStyle: a ringing call is the one that can take over the screen. Some leave
+        // that in once it is answered, but then the time runs.
+        return n.fullScreenIntent != null && !counting
     }
 
     private fun actions(n: Notification, incoming: Boolean): List<NoticeAction> {
@@ -186,12 +257,11 @@ class NoticeParser(private val context: Context) {
                 NoticeAction("Answer", answer, style = NoticeAction.Style.ACCEPT),
             )
         }
-        if (hangUp != null) {
-            return listOf(NoticeAction("Hang up", hangUp, style = NoticeAction.Style.DECLINE))
-        }
-        return n.actions.orEmpty()
-            .filter { it.actionIntent != null && !it.title.isNullOrBlank() }
-            .take(3)
+        val end = hangUp?.let { NoticeAction("Hang up", it, style = NoticeAction.Style.DECLINE) }
+        // Android adds the button to hang up to the app's own, such as mute and speaker.
+        return listOfNotNull(end) + n.actions.orEmpty()
+            .filter { it.actionIntent != null && it.actionIntent != hangUp && !it.title.isNullOrBlank() }
+            .take(if (end != null) 2 else 3)
             .map { action ->
                 NoticeAction(
                     title = action.title.toString(),
@@ -206,5 +276,8 @@ class NoticeParser(private val context: Context) {
         // Notification.CallStyle.CALL_TYPE_*, which are not public.
         const val CALL_TYPE_INCOMING = 1
         const val CALL_TYPE_SCREENING = 3
+
+        /** Notification.EXTRA_BUILDER_APPLICATION_INFO, which is not public either. */
+        const val APP_INFO = "android.appInfo"
     }
 }

@@ -38,6 +38,9 @@ object Island {
         if (_state.value.open == IslandState.Open.NONE) startFlashTimeout()
     }
 
+    /** Puts a newer version in place of [item] if that is showing, for no longer than it would have been. */
+    fun updateFlash(item: IslandItem) = _state.update { if (it.flash?.key == item.key) it.copy(flash = item) else it }
+
     fun clearFlash(key: String? = null) {
         if (key != null && _state.value.flash?.key != key) return
         flashTimeout?.cancel()
