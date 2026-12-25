@@ -11,10 +11,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DoNotDisturbOff
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Download
@@ -235,6 +237,8 @@ fun SystemEvent.look(): Pair<ImageVector, Color> = when (kind) {
     SystemEvent.Kind.UNLOCKED -> Icons.Rounded.LockOpen to Color.White
     SystemEvent.Kind.DND_ON -> Icons.Rounded.DoNotDisturbOn to Amber
     SystemEvent.Kind.DND_OFF -> Icons.Rounded.DoNotDisturbOff to Color.White
+    SystemEvent.Kind.AWAKE_ON -> Icons.Rounded.Coffee to Amber
+    SystemEvent.Kind.AWAKE_OFF -> Icons.Rounded.Bedtime to Color.White
 }
 
 /**

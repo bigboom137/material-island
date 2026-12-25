@@ -197,5 +197,6 @@ data class SystemEvent(
         HEADPHONES, SPEAKER,
         UNLOCKED,
         DND_ON, DND_OFF,
+        AWAKE_ON, AWAKE_OFF,
     }
 }

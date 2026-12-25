@@ -100,6 +100,11 @@ fun PanelPage(
             SwitchRow("Names under the buttons", s.panelButtonNames, if (beside.isEmpty()) null else "Not beside the sliders") { update { copy(panelButtonNames = it) } }
         }
     }
+    if (s.media) {
+        Section("Music and video") {
+            SwitchRow("Player", s.panelPlayer, "What is playing, with its buttons") { update { copy(panelPlayer = it) } }
+        }
+    }
     Section("Sliders") {
         PanelSlider.entries.forEach { slider ->
             SwitchRow(slider.label, slider in s.panelSliders, icon = slider.icon) { on ->
@@ -111,7 +116,8 @@ fun PanelPage(
         }
     }
     Section("Apps") {
-        val names = remember(s.shortcuts) { s.shortcuts.map(context::appLabel) }
+        // One that was uninstalled since has no name, and nothing shows in the panel either.
+        val names = remember(s.shortcuts) { s.shortcuts.map { it to context.appLabel(it) }.filter { (pkg, name) -> pkg != name }.map { it.second } }
         LinkRow("Add or remove apps", names.joinToString().ifEmpty { "None yet" }) { picking = Picking.APPS }
         if (s.shortcuts.isNotEmpty()) {
             SwitchRow("Names under the apps", s.shortcutNames) { update { copy(shortcutNames = it) } }

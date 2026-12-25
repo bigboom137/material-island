@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.materialisland.island.Chronometer
 import kotlin.math.PI
@@ -124,13 +127,16 @@ fun MorphButton(
             .semantics(mergeDescendants = true) { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(
+        CompositionLocalProvider(
             LocalContentColor provides if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
         ) { content() }
     }
 }
 
-/** A thick slider with its icon inside, in the style of the system volume panel. */
+/**
+ * A thick slider with its icon inside, in the style of the system volume panel. While it is dragged it is where
+ * the finger is, even if [value] only knows a few steps or can't follow.
+ */
 @Composable
 fun FatSlider(
     value: Float,
@@ -141,7 +147,8 @@ fun FatSlider(
 ) {
     val colors = LocalIslandColors.current
     val change by rememberUpdatedState(onChange)
-    val shown by animateFloatAsState(value.coerceIn(0f, 1f), bouncy(false), label = "slider")
+    var held by remember { mutableStateOf<Float?>(null) }
+    val shown by animateFloatAsState((held ?: value).coerceIn(0f, 1f), bouncy(false), label = "slider")
     Box(
         modifier
             .fillMaxWidth()
@@ -150,14 +157,16 @@ fun FatSlider(
             .background(colors.raised)
             .semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
                 setProgress { change(it.coerceIn(0f, 1f)); true }
             }
             .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { pointer, _ ->
+                detectHorizontalDragGestures(onDragEnd = { held = null }, onDragCancel = { held = null }) { pointer, _ ->
                     pointer.consume()
-                    change((pointer.position.x / size.width).coerceIn(0f, 1f))
+                    val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                    held = at
+                    change(at)
                 }
             },
     ) {
@@ -166,7 +175,10 @@ fun FatSlider(
             val width = 56.dp.toPx() + (size.width - 56.dp.toPx()) * shown
             drawRoundRect(colors.accent, size = Size(width, size.height), cornerRadius = CornerRadius(20.dp.toPx()))
         }
-        Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 16.dp).size(24.dp), colors.onAccent)
+        // The slider fills from the left in every language, so its icon must not turn around either.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Icon(icon, null, Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 16.dp).size(24.dp), colors.onAccent)
+        }
     }
 }
 

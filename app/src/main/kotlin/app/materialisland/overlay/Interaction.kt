@@ -173,7 +173,7 @@ fun Presentation.spokenActions(context: Context, settings: IslandSettings): List
                 add("Send a message" to { CloudiveLink.ask() })
             }
             is Torch -> add("Turn off" to { TorchControl(context).set(false) })
-            else -> Unit
+            else -> if (this@spokenActions == Presentation.Panel) addAll(context.spokenPanel(settings))
         }
         when (this@spokenActions) {
             is Presentation.Compact -> if (item is LiveItem) add("Dismiss" to { Island.dismiss(item.key) })
