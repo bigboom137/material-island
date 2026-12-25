@@ -17,6 +17,9 @@ class ClassifyTest {
     fun `calls are recognised with and without call style`() {
         assertEquals(NoticeKind.CALL, classify(NoticeFacts(template = "android.app.Notification\$CallStyle")))
         assertEquals(NoticeKind.CALL, classify(NoticeFacts(category = Notification.CATEGORY_CALL, ongoing = true)))
+        assertEquals(NoticeKind.CALL, classify(NoticeFacts(category = Notification.CATEGORY_CALL, fullScreen = true)))
+        // An alarm wants the screen, too.
+        assertEquals(NoticeKind.MESSAGE, classify(NoticeFacts(category = Notification.CATEGORY_ALARM, fullScreen = true)))
     }
 
     @Test

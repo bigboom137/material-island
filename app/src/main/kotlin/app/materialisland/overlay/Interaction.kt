@@ -12,6 +12,7 @@ import app.materialisland.island.IslandSettings
 import app.materialisland.island.LiveItem
 import app.materialisland.island.Media
 import app.materialisland.island.Notice
+import app.materialisland.island.NoticeKind
 import app.materialisland.island.PanelButton
 import app.materialisland.island.Presentation
 import app.materialisland.island.SystemEvent
@@ -48,14 +49,14 @@ fun Presentation.actionFor(gesture: Gesture, settings: IslandSettings): GestureA
 /** Does what [gesture] is for, whether it comes from a finger or a screen reader. Returns whether that was anything. */
 fun Presentation.perform(gesture: Gesture, context: Context, settings: IslandSettings): Boolean {
     val action = actionFor(gesture, settings)
-    if (action != GestureAction.SWITCH) return perform(action, context)
+    if (action != GestureAction.SWITCH) return perform(action, context, settings)
     // With nothing passing through, the swipe itself already slid to the next one.
     val clears = Island.state.value.flash != null
     Island.cycle(if (gesture == Gesture.SWIPE_RIGHT) -1 else 1, settings)
     return clears
 }
 
-private fun Presentation.perform(action: GestureAction, context: Context): Boolean {
+private fun Presentation.perform(action: GestureAction, context: Context, settings: IslandSettings): Boolean {
     val item = item
     when (action) {
         GestureAction.NOTHING, GestureAction.SWITCH -> return false
@@ -70,8 +71,8 @@ private fun Presentation.perform(action: GestureAction, context: Context): Boole
             else -> openItem(item)
         }
         GestureAction.CLEAR -> when (this) {
-            is Presentation.Compact -> if (item is LiveItem) Island.dismiss(item.key) else Island.clearFlash()
-            is Presentation.Peek -> Island.clearFlash()
+            is Presentation.Compact -> if (item is LiveItem) dismiss(item, settings) else Island.clearFlash()
+            is Presentation.Peek -> dismiss(notice, settings)
             is Presentation.Expanded, Presentation.Panel -> Island.collapse()
             else -> return false
         }
@@ -79,6 +80,14 @@ private fun Presentation.perform(action: GestureAction, context: Context): Boole
         else -> return press(action.button ?: return false, context)
     }
     return true
+}
+
+/** Takes [item] off the island and, if the user wants that of messages, out of the notification shade. */
+private fun dismiss(item: LiveItem, settings: IslandSettings) {
+    Island.dismiss(item.key)
+    if (settings.swipeClearsMessages && item is Notice && item.kind == NoticeKind.MESSAGE && item.clearable) {
+        NotificationService.dismiss(item.key)
+    }
 }
 
 private val Presentation.item: IslandItem?
@@ -143,22 +152,23 @@ fun Presentation.spokenText(): String = when (this) {
     Presentation.Hidden, Presentation.Idle -> "Island"
     is Presentation.Compact -> listOfNotNull(item.spokenText(), second?.let { "Also, ${it.spokenName}" }).joinToString(". ")
     is Presentation.Peek -> notice.spokenText()
-    is Presentation.Expanded -> item.spokenText()
+    is Presentation.Expanded -> item.spokenText(open = true)
     Presentation.Panel -> "Quick panel"
 }
 
-private fun IslandItem.spokenText(): String = when (this) {
+/** An [open] card shows more of a long text. */
+private fun IslandItem.spokenText(open: Boolean = false): String = when (this) {
     is Media -> spoken(", ", title, artist, if (playing) "playing" else "paused")
     is Notice -> spoken(
-        ". ", if (incomingCall) "Incoming call" else "", appName, title, text,
-        progress?.let { "${(it * 100).toInt()}%" }.orEmpty(),
+        ". ", if (incomingCall) "Incoming call" else "", appName, title, longText?.takeIf { open } ?: text,
+        photo?.description?.takeIf { open }.orEmpty(), progress?.let { "${(it * 100).toInt()}%" }.orEmpty(),
     )
     is Torch -> "Flashlight on"
     is CloudiveTask -> "Cloudive. $text"
     is SystemEvent -> "$label $value"
 }
 
-private fun spoken(separator: String, vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString(separator)
+private fun spoken(separator: String, vararg parts: String) = parts.filter { it.isNotBlank() }.distinct().joinToString(separator)
 
 private val LiveItem.spokenName: String
     get() = when (this) {
@@ -191,10 +201,13 @@ fun Presentation.spokenActions(context: Context, settings: IslandSettings): List
         }
         when (this@spokenActions) {
             is Presentation.Compact -> {
-                if (item is LiveItem) add("Dismiss" to { Island.dismiss(item.key) })
+                if (item is LiveItem) add("Dismiss" to { dismiss(item, settings) })
                 second?.let { add("Show ${it.spokenName}" to { Island.expand(it.key) }) }
             }
-            is Presentation.Peek -> add("Expand" to { Island.expand() })
+            is Presentation.Peek -> {
+                add("Expand" to { Island.expand() })
+                add("Dismiss" to { dismiss(notice, settings) })
+            }
             is Presentation.Expanded -> {
                 val more = Island.state.value.run { flash == null && neighbour(1, settings) != null }
                 if (more) add("Show the next activity" to { Island.cycle(1, settings) })
@@ -210,7 +223,7 @@ fun Presentation.spokenActions(context: Context, settings: IslandSettings): List
             )
             Gesture.entries.map { actionFor(it, settings) }.distinct()
                 .filterNot { it in offered || (it.isMusic && item is Media) }
-                .forEach { action -> add(action.label to { perform(action, context) }) }
+                .forEach { action -> add(action.label to { perform(action, context, settings) }) }
         }
     }
 }

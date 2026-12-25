@@ -3,6 +3,8 @@ package app.materialisland.island
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import android.graphics.drawable.Icon
+import android.net.Uri
 
 /** Something the island can show. */
 sealed interface IslandItem {
@@ -81,6 +83,12 @@ data class Notice(
     val appIcon: Bitmap?,
     val title: String,
     val text: String,
+    /** What the open card has room for, when that is more than [text]. */
+    val longText: String? = null,
+    /** Wall-clock time it is about; 0 for right now. */
+    val sentAt: Long = 0,
+    /** Shown on the open card only. */
+    val photo: Photo? = null,
     val largeIcon: Bitmap? = null,
     /** Colour the posting app asked for; null when it left the default. */
     val color: Int? = null,
@@ -88,12 +96,16 @@ data class Notice(
     /** 0..1, or null when there is no known progress. */
     val progress: Float? = null,
     val indeterminate: Boolean = false,
+    /** What the bar for [progress] is made of, when the app says more than how far along it is. */
+    val track: ProgressTrack? = null,
     val chronometer: Chronometer? = null,
     /** A few characters the app wants shown in tight spaces, such as an ETA. */
     val shortText: String? = null,
     val actions: List<NoticeAction> = emptyList(),
     val open: PendingIntent? = null,
     val autoCancel: Boolean = false,
+    /** Whether the user may take it out of the notification shade. */
+    val clearable: Boolean = false,
     val onLockScreen: LockScreen = LockScreen.SHOW,
 ) : LiveItem {
     override val priority
@@ -113,11 +125,36 @@ data class Notice(
         LockScreen.REDACT -> copy(
             title = appName,
             text = "Unlock to view",
+            longText = null,
+            photo = null,
             largeIcon = null,
             shortText = null,
             actions = emptyList(),
         )
     }
+}
+
+/** A picture in a message, loaded once a card shows it. Set is whichever one the app sent. */
+data class Photo(
+    val bitmap: Bitmap? = null,
+    val icon: Icon? = null,
+    val uri: Uri? = null,
+    val description: String? = null,
+)
+
+/** A progress bar in parts, such as the stretches of a route. Positions are 0..1 along it. */
+data class ProgressTrack(
+    val segments: List<Segment>,
+    val points: List<Point>,
+    /** Rides along the bar. */
+    val tracker: Bitmap? = null,
+    /** Whether what is still ahead looks different from what is done. */
+    val dimsAhead: Boolean = true,
+) {
+    /** A null colour means the bar's own. */
+    data class Segment(val from: Float, val to: Float, val color: Int?)
+
+    data class Point(val at: Float, val color: Int?)
 }
 
 /** How much of a notification may be seen while the device is locked. */
@@ -187,6 +224,8 @@ data class SystemEvent(
     val value: String = "",
     /** 0..1 for events that carry a level. */
     val level: Float? = null,
+    /** Charging got as far as the user wanted to hear about. */
+    val reached: Boolean = false,
 ) : IslandItem {
     override val key get() = "system:$kind"
     override val pkg get() = null

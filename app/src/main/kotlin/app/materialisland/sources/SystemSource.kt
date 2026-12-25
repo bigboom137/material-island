@@ -18,10 +18,16 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.materialisland.island.Island
+import app.materialisland.island.IslandSettings
 import app.materialisland.island.SettingsStore
 import app.materialisland.island.SystemEvent
 import app.materialisland.island.SystemEvent.Kind
 import app.materialisland.island.Torch
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Turns changes in the phone's own state into island events. Needs no permissions. */
 class SystemSource(private val context: Context) {
@@ -31,12 +37,23 @@ class SystemSource(private val context: Context) {
     private var ringerMode = audio.ringerMode
     private var dndOn = isDndOn()
     private val headphones = HeadphoneSource(context) { flash(it) }
+    private val charge = ChargeWatch(context) {
+        flash(SystemEvent(Kind.CHARGING, "Charged", "$it%", it / 100f, reached = true))
+    }
+    private val scope = MainScope()
+    private val settings get() = SettingsStore.get(context).settings.value
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_POWER_CONNECTED -> flash(SystemEvent(Kind.CHARGING, "Charging", percent(), level()))
-                Intent.ACTION_POWER_DISCONNECTED -> flash(SystemEvent(Kind.UNPLUGGED, "On battery", percent(), level()))
+                Intent.ACTION_POWER_CONNECTED -> {
+                    flash(SystemEvent(Kind.CHARGING, "Charging", percent(), level()))
+                    charge.start(chargeTarget(settings))
+                }
+                Intent.ACTION_POWER_DISCONNECTED -> {
+                    charge.stop()
+                    flash(SystemEvent(Kind.UNPLUGGED, "On battery", percent(), level()))
+                }
                 Intent.ACTION_BATTERY_LOW -> flash(SystemEvent(Kind.BATTERY_LOW, "Low battery", percent(), level()))
                 Intent.ACTION_USER_PRESENT -> flash(SystemEvent(Kind.UNLOCKED, "Unlocked"), 1_500)
                 AudioManager.RINGER_MODE_CHANGED_ACTION -> onRingerMode()
@@ -105,9 +122,14 @@ class SystemSource(private val context: Context) {
         headphones.start()
         audio.registerAudioDeviceCallback(devices, handler)
         cameras.registerTorchCallback(torch, handler)
+        scope.launch {
+            SettingsStore.get(context).settings.map(::chargeTarget).distinctUntilChanged().collect(charge::startIfPlugged)
+        }
     }
 
     fun stop() {
+        scope.cancel()
+        charge.stop()
         context.unregisterReceiver(receiver)
         audio.unregisterAudioDeviceCallback(devices)
         headphones.stop()
@@ -116,10 +138,12 @@ class SystemSource(private val context: Context) {
     }
 
     private fun flash(event: SystemEvent, durationMs: Long? = null) {
-        val settings = SettingsStore.get(context).settings.value
+        val settings = settings
         // Checked here and not only when drawing, or an event nobody sees would replace a visible message.
         if (settings.allows(event)) Island.flash(event, durationMs ?: (settings.statusSeconds * 1000L))
     }
+
+    private fun chargeTarget(settings: IslandSettings) = if (settings.battery) settings.chargedAt else 0
 
     private fun onRingerMode() {
         // The broadcast is sticky and also fires on registration.

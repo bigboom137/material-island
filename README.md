@@ -12,10 +12,10 @@ Closed, the island is only as wide as it has to be: the app's icon on one side o
 
 - **Media:** artwork, play and pause, skip, a seek bar, and up to two of the app's own buttons, such as like or shuffle. Podcasts and videos get rewind and fast forward, if their app offers them. If you turn it on, the title of a song shows for a moment when it starts. Media goes away when you dismiss its notification, or once it has been paused for two minutes. You can choose another time, or have it go as soon as it is paused.
 - **Calls:** caller, answer and decline, call time and hang up.
-- **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates.
-- **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to use its buttons or type a reply. By default only urgent ones appear, meaning those Android itself would pop up.
+- **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates, whose progress bars show the segments, points and tracker the app gave them.
+- **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to see its picture and more of a long text, use its buttons or type a reply. If you turn it on, swiping a message off the island also removes it from the notification shade. By default only urgent ones appear, meaning those Android itself would pop up.
 - **Cloudive:** if you use [Cloudive](https://github.com/bigboom137/cloudive), the app in which an AI works your phone, its status appears here instead of in its own strip at the top. Expand it to stop it, let it carry on, or send it a message. Only calls come before it.
-- **Phone status:** charging and low battery, silent and vibrate, Do Not Disturb, headphones, flashlight and, if turned on, unlocking.
+- **Phone status:** charging and low battery, silent and vibrate, Do Not Disturb, headphones, flashlight and, if turned on, unlocking and having charged to 80, 90 or 100%.
 - **Headphone battery:** a ring when Bluetooth headphones connect and when they drop to 20%, and the number in the quick panel. Needs the Nearby devices permission, under "What it shows".
 - **Battery ring:** if you turn it on under Look, a thin ring around the camera shows the phone's battery while nothing else is showing. It is green while charging and red at 15% or less. It needs a camera cutout, or a camera you placed by hand, and stays away in full screen.
 
@@ -83,7 +83,7 @@ On Android 13 and newer, these switches can be greyed out for sideloaded apps. T
 ## Permissions and privacy
 
 - **Accessibility service:** draws over the status bar and lock screen, tells the island which app is open, and runs the quick panel's lock, screenshot, notifications, quick settings, recent apps and power buttons. `canRetrieveWindowContent` is false, so it cannot read what is on the screen.
-- **Notification access:** reads notifications and media sessions, runs their buttons, and clears a notification when you open it from the island, if its app allows that.
+- **Notification access:** reads notifications and media sessions, runs their buttons, and clears a notification when you open it from the island, if its app allows that, or when you swipe it off the island, if you turned that on.
 - **Nearby devices (`BLUETOOTH_CONNECT`):** optional, only for the battery of paired headphones.
 - **Do Not Disturb access (`ACCESS_NOTIFICATION_POLICY`):** only for the Do Not Disturb button. Notification access already includes it. Since Android 15, an app can't end a Do Not Disturb it didn't start, so the button then opens Android's own page.
 - **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider and the auto-rotate and adaptive brightness buttons. Using the slider turns off adaptive brightness.
