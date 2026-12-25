@@ -249,13 +249,14 @@ class IslandStateTest {
 
     @Test
     fun `lock screen hides private content and its actions`() {
-        val private = message.copy(onLockScreen = LockScreen.REDACT, actions = listOf(NoticeAction("Reply", null)), longText = "More", photo = Photo())
+        val private = message.copy(onLockScreen = LockScreen.REDACT, actions = listOf(NoticeAction("Reply", null)), longText = "More", photo = Photo(), track = ProgressTrack(emptyList(), emptyList()))
         val shown = IslandState().withFlash(private).on { copy(locked = true) }.shown() as Presentation.Compact
         assertEquals("Unlock to view", (shown.item as Notice).text)
         assertEquals("message", shown.item.title)
         assertTrue(shown.item.actions.isEmpty())
         assertNull(shown.item.longText)
         assertNull(shown.item.photo)
+        assertNull(shown.item.track)
 
         val live = stateOf(timer.copy(onLockScreen = LockScreen.REDACT)).on { copy(locked = true) }.shown() as Presentation.Compact
         assertEquals("Unlock to view", (live.item as Notice).text)

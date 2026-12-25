@@ -38,8 +38,11 @@ class SystemSource(private val context: Context) {
     private var dndOn = isDndOn()
     private val headphones = HeadphoneSource(context) { flash(it) }
     private val charge = ChargeWatch(context) {
-        flash(SystemEvent(Kind.CHARGING, "Charged", "$it%", it / 100f, reached = true))
+        // Most charging happens with the screen off, where nobody would see it.
+        if (Island.state.value.device.screenOn) sayCharged() else chargedUnseen = true
     }
+    /** To be said once the screen comes on. */
+    private var chargedUnseen = false
     private val scope = MainScope()
     private val settings get() = SettingsStore.get(context).settings.value
 
@@ -51,8 +54,13 @@ class SystemSource(private val context: Context) {
                     charge.start(chargeTarget(settings))
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
+                    chargedUnseen = false
                     charge.stop()
                     flash(SystemEvent(Kind.UNPLUGGED, "On battery", percent(), level()))
+                }
+                Intent.ACTION_SCREEN_ON -> if (chargedUnseen) {
+                    chargedUnseen = false
+                    sayCharged()
                 }
                 Intent.ACTION_BATTERY_LOW -> flash(SystemEvent(Kind.BATTERY_LOW, "Low battery", percent(), level()))
                 Intent.ACTION_USER_PRESENT -> flash(SystemEvent(Kind.UNLOCKED, "Unlocked"), 1_500)
@@ -113,6 +121,7 @@ class SystemSource(private val context: Context) {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_BATTERY_LOW)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
@@ -142,6 +151,8 @@ class SystemSource(private val context: Context) {
         // Checked here and not only when drawing, or an event nobody sees would replace a visible message.
         if (settings.allows(event)) Island.flash(event, durationMs ?: (settings.statusSeconds * 1000L))
     }
+
+    private fun sayCharged() = flash(SystemEvent(Kind.CHARGING, "Charged", percent(), level(), reached = true))
 
     private fun chargeTarget(settings: IslandSettings) = if (settings.battery) settings.chargedAt else 0
 

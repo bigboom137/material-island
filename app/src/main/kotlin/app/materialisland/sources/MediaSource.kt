@@ -123,6 +123,8 @@ class MediaSource(private val context: Context, private val listener: ComponentN
         private var accent: Int? = null
         /** The song [art] belongs to. The last picture stays for a moment while the next one is on its way. */
         private var artTrack: Track? = null
+        /** From the notification, whose next picture then counts too: it can come after the name of the song. */
+        private var artFromNotice = false
         private var artJob: Job? = null
         private var pictures = Pictures(null, emptyList())
         /** On the notification, for apps that leave the picture out of the session. */
@@ -176,7 +178,7 @@ class MediaSource(private val context: Context, private val listener: ComponentN
             // Nothing else has a picture either, so whatever is showing is out of date.
             if (icon == null && pictures.uris.isEmpty()) artTrack = null
             // Some notifications are posted again every second.
-            if (pictures.uris.isEmpty() || !track.isSameAs(artTrack)) loadArt()
+            if (pictures.uris.isEmpty() || artFromNotice || !track.isSameAs(artTrack)) loadArt()
         }
 
         private fun loadArt() {
@@ -196,18 +198,20 @@ class MediaSource(private val context: Context, private val listener: ComponentN
                         publish()
                     }
                 }
-                val (found, colour) = withContext(Dispatchers.IO) {
-                    val picture = from.bitmap?.fitted() ?: from.uris.firstNotNullOfOrNull { context.pictureAt(it) }
-                        ?: icon?.pictureOrNull(context)
+                val (found, colour, fromNotice) = withContext(Dispatchers.IO) {
+                    val own = from.bitmap?.fitted() ?: from.uris.firstNotNullOfOrNull { context.pictureAt(it) }
+                    val picture = own ?: icon?.pictureOrNull(context)
                     // The same one again, as with every like or change of volume.
-                    if (picture != null && before.first?.sameAs(picture) == true) before
+                    val (art, accent) = if (picture != null && before.first?.sameAs(picture) == true) before
                     else picture to picture?.accentColor()
+                    Triple(art, accent, own == null)
                 }
                 if (found == null) return@launch
                 giveUp.cancel()
                 art = found
                 accent = colour
                 artTrack = wanted
+                artFromNotice = fromNotice
                 publish()
             }
         }

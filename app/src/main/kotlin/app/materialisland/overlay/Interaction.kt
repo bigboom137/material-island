@@ -50,8 +50,13 @@ fun Presentation.actionFor(gesture: Gesture, settings: IslandSettings): GestureA
 fun Presentation.perform(gesture: Gesture, context: Context, settings: IslandSettings): Boolean {
     val action = actionFor(gesture, settings)
     if (action != GestureAction.SWITCH) return perform(action, context, settings)
+    val passing = Island.state.value.flash
+    if (passing is Notice) {
+        dismiss(passing, settings)
+        return true
+    }
     // With nothing passing through, the swipe itself already slid to the next one.
-    val clears = Island.state.value.flash != null
+    val clears = passing != null
     Island.cycle(if (gesture == Gesture.SWIPE_RIGHT) -1 else 1, settings)
     return clears
 }

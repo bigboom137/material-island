@@ -144,7 +144,13 @@ class IslandOverlay(private val context: Context) {
 
         scope.launch { watchFullscreen() }
         scope.launch { watchBattery() }
-        scope.launch { SettingsStore.get(context).settings.collect { fitCanvas() } }
+        scope.launch {
+            SettingsStore.get(context).settings.collect {
+                fitCanvas()
+                // The button that ends it goes away with the island.
+                if (!it.enabled && awake) awake = false
+            }
+        }
         scope.launch {
             snapshotFlow { bounds }.conflate().collect {
                 fitTouchWindow(it)
@@ -196,7 +202,7 @@ class IslandOverlay(private val context: Context) {
      * metrics do, but nothing announces a change, hence the slow poll while the screen is on and it matters.
      */
     private suspend fun watchFullscreen() {
-        val matters = SettingsStore.get(context).settings.map { it.hideInFullscreen || it.batteryRing }
+        val matters = SettingsStore.get(context).settings.map { it.enabled && (it.hideInFullscreen || it.batteryRing) }
         combine(Island.state.map { it.device }, matters) { device, always ->
             // Sideways it always does: an empty island takes no touches from a video or game.
             Triple(device.screenOn && (always || device.landscape), device.landscape, device.foregroundPkg)
@@ -213,7 +219,7 @@ class IslandOverlay(private val context: Context) {
     }
 
     private suspend fun watchBattery() {
-        combine(Island.state, SettingsStore.get(context).settings) { state, settings -> settings.batteryRing && state.device.screenOn }
+        combine(Island.state, SettingsStore.get(context).settings) { state, settings -> settings.enabled && settings.batteryRing && state.device.screenOn }
             .distinctUntilChanged()
             .collectLatest { watch ->
                 if (watch) context.phoneBattery().collect { Island.updateDevice { copy(battery = it) } }

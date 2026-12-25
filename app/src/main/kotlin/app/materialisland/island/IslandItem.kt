@@ -127,6 +127,7 @@ data class Notice(
             text = "Unlock to view",
             longText = null,
             photo = null,
+            track = null,
             largeIcon = null,
             shortText = null,
             actions = emptyList(),
