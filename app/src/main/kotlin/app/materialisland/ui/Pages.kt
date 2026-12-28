@@ -1,5 +1,6 @@
 package app.materialisland.ui
 
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -107,6 +108,13 @@ fun ShowsPage(s: IslandSettings, access: Access, update: Update, onBack: () -> U
             }
         }
         SwitchRow("Calls", s.calls, icon = Icons.Rounded.Call) { update { copy(calls = it) } }
+        if (s.calls && remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) }) {
+            LinkRow(
+                "Hang up without the phone app",
+                if (access.calls) "On" else "If hanging up only opens the phone app, tap to allow Phone",
+                onClick = rememberCallRequest(),
+            )
+        }
         SwitchRow("Live activities", s.liveUpdates, "Timers, navigation, downloads", Icons.Rounded.Timer) {
             update { copy(liveUpdates = it) }
         }
@@ -259,8 +267,13 @@ fun HidingPage(s: IslandSettings, update: Update, onBack: () -> Unit) = PageFram
         SwitchRow("In landscape", s.hideInLandscape, "Incoming calls still appear") { update { copy(hideInLandscape = it) } }
     }
     Section("Lock screen") {
-        SwitchRow("Show on the lock screen", s.showOnLockScreen, "Follows your lock screen privacy settings. Calls always show") {
-            update { copy(showOnLockScreen = it) }
+        SwitchRow("Show on the lock screen", s.showOnLockScreen) { update { copy(showOnLockScreen = it) } }
+        if (s.showOnLockScreen) {
+            SwitchRow(
+                "Show notification content",
+                s.lockScreenContent,
+                "Anyone holding your phone can read it. When off, Android's lock screen settings decide. Calls always show the caller",
+            ) { update { copy(lockScreenContent = it) } }
         }
     }
     TileOffer()

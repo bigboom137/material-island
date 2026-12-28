@@ -17,6 +17,7 @@ import app.materialisland.island.NoticeKind
 import app.materialisland.island.SettingsStore
 import app.materialisland.sources.MediaSource
 import app.materialisland.sources.NoticeParser
+import app.materialisland.sources.endCall
 import app.materialisland.sources.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +169,7 @@ class NotificationService : NotificationListenerService() {
 
         /** False when the app has withdrawn the action, so nothing happened. */
         fun run(context: Context, action: NoticeAction, replyText: String? = null): Boolean {
+            if (action.ends != null && context.endCall(action.ends)) return true
             val intent = action.intent ?: return true
             val input = action.reply
             if (input == null || replyText == null) return intent.launch()

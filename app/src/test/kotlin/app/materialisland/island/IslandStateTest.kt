@@ -263,6 +263,22 @@ class IslandStateTest {
     }
 
     @Test
+    fun `private content shows on the lock screen if the user wants it to`() {
+        val open = settings.copy(lockScreenContent = true)
+        val snooze = NoticeAction("Snooze", null)
+        val guarded = NoticeAction("Unlock door", null, needsUnlock = true)
+        val private = message.copy(onLockScreen = LockScreen.REDACT, actions = listOf(snooze, guarded))
+        val locked = IslandState().withFlash(private).on { copy(locked = true) }
+        assertEquals(Presentation.Compact(private.copy(actions = listOf(snooze)), null), locked.shown(open))
+
+        val live = timer.copy(onLockScreen = LockScreen.REDACT)
+        assertEquals(Presentation.Compact(live, null), stateOf(live).on { copy(locked = true) }.shown(open))
+
+        val secret = message.copy(onLockScreen = LockScreen.HIDE)
+        assertEquals(Presentation.Idle, IslandState().withFlash(secret).on { copy(locked = true) }.shown(open))
+    }
+
+    @Test
     fun `notifications hidden from the lock screen do not appear on it at all`() {
         val secret = message.copy(onLockScreen = LockScreen.HIDE)
         assertEquals(Presentation.Idle, IslandState().withFlash(secret).on { copy(locked = true) }.shown())

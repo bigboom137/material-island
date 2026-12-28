@@ -43,6 +43,8 @@ data class IslandSettings(
     val hideInFullscreen: Boolean = false,
     val hideForOpenApp: Boolean = true,
     val showOnLockScreen: Boolean = true,
+    /** Notifications can be read there even where Android would only say that there is one. */
+    val lockScreenContent: Boolean = false,
 
     val media: Boolean = true,
     val messages: Boolean = true,

@@ -118,11 +118,15 @@ data class Notice(
             NoticeKind.MESSAGE -> 0
         }
 
-    /** The version that is safe to show while locked, or null if there is none. */
-    fun whileLocked(): Notice? = when (onLockScreen) {
-        LockScreen.HIDE -> null
-        LockScreen.SHOW -> copy(actions = actions.filterNot { it.needsUnlock || it.reply != null })
-        LockScreen.REDACT -> copy(
+    /**
+     * The version to show while locked, or null if there is none. With [showContent] the user wants to
+     * read private ones too, but what is kept off the lock screen altogether stays off it.
+     */
+    fun whileLocked(showContent: Boolean): Notice? = when {
+        onLockScreen == LockScreen.HIDE -> null
+        onLockScreen == LockScreen.SHOW || showContent ->
+            copy(actions = actions.filterNot { it.needsUnlock || it.reply != null })
+        else -> copy(
             title = appName,
             text = "Unlock to view",
             longText = null,
@@ -179,8 +183,13 @@ data class NoticeAction(
     val style: Style = Style.NORMAL,
     /** The app wants the user authenticated before this runs. */
     val needsUnlock: Boolean = false,
+    /** Set when this ends a call of the phone itself, which Android can do too. */
+    val ends: Ends? = null,
 ) {
     enum class Style { NORMAL, ACCEPT, DECLINE }
+
+    /** Which call a button ends. */
+    enum class Ends { RINGING, ONGOING }
 }
 
 data class Torch(val level: Int, val maxLevel: Int) : LiveItem {

@@ -57,6 +57,7 @@ private val SAVED = listOf(
     switch("hideInFullscreen.v2", { it.hideInFullscreen }) { copy(hideInFullscreen = it) },
     switch("hideForOpenApp", { it.hideForOpenApp }) { copy(hideForOpenApp = it) },
     switch("showOnLockScreen", { it.showOnLockScreen }) { copy(showOnLockScreen = it) },
+    switch("lockScreenContent", { it.lockScreenContent }) { copy(lockScreenContent = it) },
     switch("media", { it.media }) { copy(media = it) },
     switch("messages", { it.messages }) { copy(messages = it) },
     switch("messagePreview", { it.messagePreview }) { copy(messagePreview = it) },

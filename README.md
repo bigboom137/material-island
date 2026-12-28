@@ -11,7 +11,7 @@ An Android app that draws a Dynamic-Island-style pill around the front camera, o
 Closed, the island is only as wide as it has to be: the app's icon on one side of the camera, and a ring or a small symbol on the other. The ring fills with the song, the download, the battery or the torch level, and drains with a timer. Text appears when you expand it.
 
 - **Media:** artwork, play and pause, skip, a seek bar, and up to two of the app's own buttons, such as like or shuffle. Podcasts and videos get rewind and fast forward, if their app offers them. If you turn it on, the title of a song shows for a moment when it starts. Media goes away when you dismiss its notification, or once it has been paused for two minutes. You can choose another time, or have it go as soon as it is paused.
-- **Calls:** caller, answer and decline, call time and hang up.
+- **Calls:** caller, answer and decline, call time and hang up. On some phones hanging up only opens the phone app. If so, tap "Hang up without the phone app" under "What it shows".
 - **Live activities:** timers, navigation, progress such as downloads, and Android 16 live updates, whose progress bars show the segments, points and tracker the app gave them.
 - **Messages:** ordinary notifications appear for a few seconds, as an icon unless you turn on "Show the text right away". Expand one to see its picture and more of a long text, use its buttons or type a reply. If you turn it on, swiping a message off the island also removes it from the notification shade. By default only urgent ones appear, meaning those Android itself would pop up.
 - **Cloudive:** if you use [Cloudive](https://github.com/bigboom137/cloudive), the app in which an AI works your phone, its status appears here instead of in its own strip at the top. Expand it to stop it, let it carry on, or send it a message. Only calls come before it.
@@ -85,13 +85,14 @@ On Android 13 and newer, these switches can be greyed out for sideloaded apps. T
 - **Accessibility service:** draws over the status bar and lock screen, tells the island which app is open, and runs the quick panel's lock, screenshot, notifications, quick settings, recent apps and power buttons. `canRetrieveWindowContent` is false, so it cannot read what is on the screen.
 - **Notification access:** reads notifications and media sessions, runs their buttons, and clears a notification when you open it from the island, if its app allows that, or when you swipe it off the island, if you turned that on.
 - **Nearby devices (`BLUETOOTH_CONNECT`):** optional, only for the battery of paired headphones.
+- **Phone (`ANSWER_PHONE_CALLS`):** optional, only to hang up or decline a phone call when you press that button. Without it, the island presses the button in the phone app's notification. Internet calls, such as WhatsApp's, always work that way.
 - **Do Not Disturb access (`ACCESS_NOTIFICATION_POLICY`):** only for the Do Not Disturb button. Notification access already includes it. Since Android 15, an app can't end a Do Not Disturb it didn't start, so the button then opens Android's own page.
 - **Change system settings (`WRITE_SETTINGS`):** optional, only for the brightness slider and the auto-rotate and adaptive brightness buttons. Using the slider turns off adaptive brightness.
 - **Set an alarm (`SET_ALARM`):** only for the Timer button, which asks your clock app to start a timer. Android grants it without asking.
 
 - **Cloudive:** the island takes messages from Cloudive only, and only while it is on in Accessibility settings. They say what it is doing, and when to step aside so that the island is not in the AI's screenshots or under its touches. The only things that go back are whether the island has room, that it was touched, and which of Cloudive's buttons you tapped. Cloudive's questions, such as before buying something, are always answered in Cloudive itself.
 
-There is no `INTERNET` permission, so the app cannot open network connections. It saves only its own settings, which Android may include in your device backup. On the lock screen, notifications follow your Android setting for sensitive content, except calls, which always show the caller.
+There is no `INTERNET` permission, so the app cannot open network connections. It saves only its own settings, which Android may include in your device backup. On the lock screen, notifications follow your Android setting for sensitive content, except calls, which always show the caller. "Show notification content" under "When to hide" shows the content of the others too, even where Android hides it. Notifications that Android keeps off the lock screen altogether stay off it.
 
 ## Known limits
 

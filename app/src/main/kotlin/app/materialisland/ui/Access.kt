@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -30,6 +31,7 @@ import app.materialisland.service.IslandService
 import app.materialisland.service.NotificationService
 import app.materialisland.sources.Missing
 import app.materialisland.sources.PanelActions
+import app.materialisland.sources.canEndCalls
 import app.materialisland.sources.canReadHeadphones
 import app.materialisland.sources.refreshHeadphones
 import kotlinx.coroutines.delay
@@ -43,6 +45,7 @@ data class Access(
     val brightness: Boolean,
     val doNotDisturb: Boolean,
     val headphones: Boolean,
+    val calls: Boolean,
 )
 
 /** What the user has granted, re-read whenever they come back from system settings. */
@@ -56,6 +59,7 @@ fun rememberAccess(): Access {
         brightness = Settings.System.canWrite(context),
         doNotDisturb = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
         headphones = context.canReadHeadphones(),
+        calls = context.canEndCalls(),
     )
     var access by remember { mutableStateOf(read()) }
     var resumed by remember { mutableIntStateOf(0) }
@@ -112,26 +116,36 @@ fun Context.openDndAccess() = open(Intent(Settings.ACTION_NOTIFICATION_POLICY_AC
 
 fun Context.openBrightnessAccess() = open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, packageUri()))
 
-/** Asks for the permission, or goes to where it can be given once Android no longer lets us ask. */
 @Composable
 fun rememberHeadphoneRequest(): () -> Unit {
     val context = LocalContext.current
+    val request = rememberPermissionRequest(Manifest.permission.BLUETOOTH_CONNECT, onGranted = context::refreshHeadphones)
+    // Before Android 12 there is nothing to ask for.
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) request else context::openAppInfo
+}
+
+@Composable
+fun rememberCallRequest(): () -> Unit = rememberPermissionRequest(Manifest.permission.ANSWER_PHONE_CALLS)
+
+/** Asks for the permission, or goes to where it can be given once Android no longer lets us ask. */
+@Composable
+private fun rememberPermissionRequest(permission: String, onGranted: () -> Unit = {}): () -> Unit {
+    val context = LocalContext.current
     val activity = LocalActivity.current
-    fun saidNoOnce() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        activity?.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) == true
+    fun saidNoOnce() = activity?.shouldShowRequestPermissionRationale(permission) == true
     var couldAsk by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         when {
-            granted -> context.refreshHeadphones()
+            granted -> onGranted()
             // The user has just said no, so leave it at that.
             couldAsk || saidNoOnce() -> Unit
             else -> context.openAppInfo()
         }
     }
     return {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.canReadHeadphones()) {
+        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             couldAsk = saidNoOnce()
-            request.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            request.launch(permission)
         } else {
             context.openAppInfo()
         }

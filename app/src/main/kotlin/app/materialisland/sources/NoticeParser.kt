@@ -14,12 +14,14 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import app.materialisland.island.Chronometer
 import app.materialisland.island.LockScreen
 import app.materialisland.island.Notice
 import app.materialisland.island.NoticeAction
+import app.materialisland.island.NoticeAction.Ends
 import app.materialisland.island.NoticeKind
 import app.materialisland.island.ProgressTrack
 import java.util.concurrent.ConcurrentHashMap
@@ -75,7 +77,7 @@ class NoticeParser(private val context: Context) {
     /** By package and user, because the same app can be in the work profile too. */
     private val apps = ConcurrentHashMap<Pair<String, UserHandle>, App>()
 
-    private class App(val name: String, val icon: Bitmap?)
+    private class App(val name: String, val icon: Bitmap?, val cameWithPhone: Boolean = false)
 
     /** Suspends to load pictures on another thread. Everything else happens on the caller's. */
     suspend fun parse(sbn: StatusBarNotification, ranking: Ranking?): Notice? {
@@ -149,7 +151,7 @@ class NoticeParser(private val context: Context) {
                 custom?.chronometer
             },
             shortText = if (Build.VERSION.SDK_INT >= 36) n.shortCriticalText else null,
-            actions = actions(n, incoming),
+            actions = actions(n, kind, incoming, isPhone = kind == NoticeKind.CALL && isPhone(sbn.packageName, pictures.app)),
             open = n.contentIntent,
             autoCancel = n.flags and Notification.FLAG_AUTO_CANCEL != 0,
             clearable = sbn.isClearable,
@@ -169,8 +171,12 @@ class NoticeParser(private val context: Context) {
             ?.takeIf { it.packageName == sbn.packageName }
             ?: return App(context.appLabel(sbn.packageName), context.appIcon(sbn.packageName, iconPx))
         val icon = runCatching { pm.getUserBadgedIcon(pm.getApplicationIcon(info), sbn.user).toBitmap(iconPx, iconPx) }.getOrNull()
-        return App(pm.getApplicationLabel(info).toString(), icon)
+        return App(pm.getApplicationLabel(info).toString(), icon, cameWithPhone = info.flags and ApplicationInfo.FLAG_SYSTEM != 0)
     }
+
+    /** Shows the calls of the phone itself. On some phones that is not the app for dialing, but another that came with it. */
+    private fun isPhone(pkg: String, app: App) =
+        app.cameWithPhone || context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == pkg
 
     private fun onLockScreen(n: Notification, ranking: Ranking?): LockScreen {
         // Set when the user chose something else for this app or channel.
@@ -239,7 +245,7 @@ class NoticeParser(private val context: Context) {
         return n.fullScreenIntent != null && !counting
     }
 
-    private fun actions(n: Notification, incoming: Boolean): List<NoticeAction> {
+    private fun actions(n: Notification, kind: NoticeKind, incoming: Boolean, isPhone: Boolean): List<NoticeAction> {
         val answer = BundleCompat.getParcelable(
             n.extras, Notification.EXTRA_ANSWER_INTENT, android.app.PendingIntent::class.java,
         )
@@ -253,21 +259,25 @@ class NoticeParser(private val context: Context) {
         val reject = decline ?: hangUp
         if (incoming && answer != null && reject != null) {
             return listOf(
-                NoticeAction("Decline", reject, style = NoticeAction.Style.DECLINE),
+                NoticeAction("Decline", reject, style = NoticeAction.Style.DECLINE, ends = Ends.RINGING.takeIf { isPhone }),
                 NoticeAction("Answer", answer, style = NoticeAction.Style.ACCEPT),
             )
         }
-        val end = hangUp?.let { NoticeAction("Hang up", it, style = NoticeAction.Style.DECLINE) }
+        val ongoing = Ends.ONGOING.takeIf { isPhone }
+        val end = hangUp?.let { NoticeAction("Hang up", it, style = NoticeAction.Style.DECLINE, ends = ongoing) }
         // Android adds the button to hang up to the app's own, such as mute and speaker.
         return listOfNotNull(end) + n.actions.orEmpty()
             .filter { it.actionIntent != null && it.actionIntent != hangUp && !it.title.isNullOrBlank() }
             .take(if (end != null) 2 else 3)
             .map { action ->
+                val hangsUp = kind == NoticeKind.CALL && !incoming && end == null && saysHangUp(action.title.toString())
                 NoticeAction(
                     title = action.title.toString(),
                     intent = action.actionIntent,
                     reply = action.remoteInputs?.firstOrNull { it.allowFreeFormInput },
                     needsUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && action.isAuthenticationRequired,
+                    style = if (hangsUp) NoticeAction.Style.DECLINE else NoticeAction.Style.NORMAL,
+                    ends = ongoing.takeIf { hangsUp },
                 )
             }
     }

@@ -72,7 +72,7 @@ fun visibleLive(state: IslandState, settings: IslandSettings): List<LiveItem> {
                 item.pkg == device.foregroundPkg && !(item is Notice && item.incomingCall) && item !is CloudiveTask
         }
         .byImportance()
-        .mapNotNull { if (device.locked && it is Notice) it.whileLocked() else it }
+        .mapNotNull { if (device.locked && it is Notice) it.whileLocked(settings.lockScreenContent) else it }
 }
 
 /** Highest priority first, and newest first within the same priority. */
@@ -101,7 +101,7 @@ fun present(state: IslandState, settings: IslandSettings): Presentation {
 
     // Nothing that is only passing through covers a ringing call.
     val flash = state.flash?.takeIf { settings.allows(it) && !ringing }
-        ?.let { if (device.locked && it is Notice) it.whileLocked() else it }
+        ?.let { if (device.locked && it is Notice) it.whileLocked(settings.lockScreenContent) else it }
     if (flash is Notice) {
         return when {
             state.open == IslandState.Open.ITEM -> Presentation.Expanded(flash)

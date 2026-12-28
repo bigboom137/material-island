@@ -36,6 +36,7 @@ class SavedSettingsTest {
         hideInFullscreen = true,
         hideForOpenApp = false,
         showOnLockScreen = false,
+        lockScreenContent = true,
         media = false,
         messages = false,
         messagePreview = true,
