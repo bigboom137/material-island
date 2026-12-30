@@ -48,7 +48,7 @@ You choose what is in it, under Quick panel in the settings:
 
 - **Buttons:** as many as you like, in your order. Flashlight, screenshot, lock, island settings, ring or vibrate, Do Not Disturb, auto-rotate, adaptive brightness, Wi-Fi and mobile data, Bluetooth, camera, notifications, Android's quick settings, recent apps, the power menu, keep the screen on, and a timer. "Keep the screen on" lasts until you turn the screen off. "Timer" starts one in your clock app, which then shows on the island.
 - **Player:** what is playing, with previous, play and next. Tap its text for the whole card.
-- **Sliders:** media, ring and alarm volume, and brightness. The first buttons sit beside them, one each, unless you turn that off.
+- **Sliders:** media, ring and alarm volume, and brightness, which stops before the screen gets too dark to see. The first buttons sit beside them, one each, unless you turn that off.
 - **Apps:** up to ten.
 - **Cloudive:** while it is turned on, a button to ask it something and one to talk to it.
 - **Beside the camera:** a title, the time or the date, and the battery of the phone and of your headphones.

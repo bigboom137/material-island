@@ -609,12 +609,14 @@ private fun BrightnessSlider(context: Context, tick: Int) {
     LaunchedEffect(tick) { read().let { if (sliderToBrightness(it) != sliderToBrightness(value)) value = it } }
     FatSlider(value, icon = Icons.Rounded.BrightnessMedium, label = PanelSlider.BRIGHTNESS.label, onChange = {
         val level = sliderToBrightness(it)
-        val moved = level != sliderToBrightness(value)
         value = it
         val manual = Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
         if (Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, manual) != manual) {
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, manual)
         }
-        if (moved) Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level)
+        // Against the phone's own value, which may be darker than the slider goes.
+        if (Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1) != level) {
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level)
+        }
     })
 }
